@@ -63,7 +63,8 @@ def validate(data):
                 if not isinstance(slot,dict) or not task['deadline'] or not isinstance(slot.get('zone'),str) or not 1<=len(slot['zone'])<=100: raise ValueError()
                 for k in ('start','end'):
                     if not isinstance(slot.get(k),str) or dt.time.fromisoformat(slot[k]).strftime('%H:%M')!=slot[k]: raise ValueError()
-                if slot['end']<=slot['start']: raise ValueError()
+                start_date=slot.get('startDate',task['deadline'])
+                if dt.date.fromisoformat(start_date).isoformat()!=start_date or task['deadline']+'T'+slot['end']<=start_date+'T'+slot['start']: raise ValueError()
             except (ValueError,TypeError): raise ValueError('Invalid task time range.')
         repeat=task.get('repeat')
         if repeat is not None:
