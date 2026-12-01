@@ -130,3 +130,7 @@ Google login is available alongside email links. It uses the same Supabase user/
 Provider setup and a real end-to-end login must be verified in your accounts; unit tests do not prove the hosted configuration. Cloudflare hosting and Supabase social OAuth fit their free plans within quotas. Supabase free projects can pause after low activity; keep backups. Google sign-in does not use Supabase email delivery.
 
 References: https://supabase.com/docs/guides/auth/social-sign-in/auth-google and https://developers.cloudflare.com/pages/get-started/git-integration/
+
+### Updating an installed app after the callback-cache fix
+
+Cloudflare redirects `/index.html` to `/`. The offline shell now caches the canonical root and returns a fresh response for navigation, avoiding Chromium ERR_FAILED from replaying a redirected cached response. Worker code and index content both contribute to the cache version. After deployment, close all Plannet tabs and installed app windows, open the plain production root to allow the new worker to install, then close and reopen once more. A fresh private window provides a clean test without removing offline drafts.
