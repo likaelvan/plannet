@@ -16,6 +16,7 @@ export function validatePlanner(data){
  for(const t of data.tasks){
   if(!tabs.has(t.tabId)||!cats.has(t.categoryId)||data.categories.find(c=>c.id===t.categoryId).tabId!==t.tabId||typeof t.title!=='string'||!t.title.trim()||typeof t.notes!=='string'||typeof t.done!=='boolean'||!['Not started','In progress','Waiting','On hold'].includes(t.progress)||!(t.hours===null||(typeof t.hours==='number'&&Number.isFinite(t.hours)&&t.hours>=0&&t.hours<=100000)))throw Error('Invalid task.');
   if(typeof t.deadline!=='string'||(t.deadline&&(!/^\d{4}-\d{2}-\d{2}$/.test(t.deadline)||Number.isNaN(Date.parse(t.deadline)))))throw Error('Invalid deadline.');
+  const slot=t.timeSlot;if(slot!=null&&(!slot||!t.deadline||!/^([01]\d|2[0-3]):[0-5]\d$/.test(slot.start)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(slot.end)||slot.end<=slot.start||typeof slot.zone!=='string'||!slot.zone||slot.zone.length>100))throw Error('Invalid task time range.');
   const r=t.repeat;if(r!=null&&(!r||!['day','week','month','year'].includes(r.unit)||!['fixed','after'].includes(r.mode)||!Number.isInteger(r.interval)||r.interval<1||r.interval>365||!Number.isInteger(r.weekday)||r.weekday<0||r.weekday>6||typeof r.paused!=='boolean'||!t.deadline))throw Error('Invalid repeat settings.');
   let parent=t.parentId;const visited=new Set([t.id]);while(parent){const p=taskMap.get(parent);if(!p||visited.has(parent)||visited.size>50||p.tabId!==t.tabId||p.categoryId!==t.categoryId)throw Error('Invalid subtask relationship.');visited.add(parent);parent=p.parentId;}
  }

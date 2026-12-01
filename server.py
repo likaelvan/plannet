@@ -57,6 +57,14 @@ def validate(data):
                 parsed=dt.date.fromisoformat(task['deadline'])
                 if parsed.isoformat()!=task['deadline']: raise ValueError()
             except ValueError: raise ValueError('Use a valid deadline date.')
+        slot=task.get('timeSlot')
+        if slot is not None:
+            try:
+                if not isinstance(slot,dict) or not task['deadline'] or not isinstance(slot.get('zone'),str) or not 1<=len(slot['zone'])<=100: raise ValueError()
+                for k in ('start','end'):
+                    if not isinstance(slot.get(k),str) or dt.time.fromisoformat(slot[k]).strftime('%H:%M')!=slot[k]: raise ValueError()
+                if slot['end']<=slot['start']: raise ValueError()
+            except (ValueError,TypeError): raise ValueError('Invalid task time range.')
         repeat=task.get('repeat')
         if repeat is not None:
             if not isinstance(repeat,dict) or repeat.get('unit') not in ('day','week','month','year') or repeat.get('mode') not in ('fixed','after') or type(repeat.get('interval')) is not int or not 1<=repeat['interval']<=365 or type(repeat.get('weekday')) is not int or not 0<=repeat['weekday']<=6 or type(repeat.get('paused')) is not bool or not task['deadline']: raise ValueError('Invalid repeating task settings.')
