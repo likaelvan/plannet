@@ -27,3 +27,6 @@ Thumbs.db
 # Web/PWA build outputs
 node_modules/
 dist/
+
+# Downloaded OAuth credentials must stay local
+client_secret_*.json

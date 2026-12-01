@@ -7,7 +7,7 @@ self.addEventListener('fetch',event=>{
  const url=new URL(event.request.url);
  if(event.request.method!=='GET'||url.origin!==self.location.origin)return;
  // Never cache authentication, API responses, or planner/profile data.
- if(event.request.mode==='navigate'){event.respondWith(caches.match('/index.html').then(cached=>cached||fetch(event.request)));return;}
+ if(event.request.mode==='navigate'){event.respondWith(caches.open(CACHE).then(async cache=>{const cached=await cache.match('/');if(!cached)return fetch(event.request);return new Response(cached.body,{status:cached.status,statusText:cached.statusText,headers:cached.headers});}));return;}
  if(!ASSETS.includes(url.pathname))return;
  event.respondWith(caches.open(CACHE).then(async cache=>(await cache.match(url.pathname))||fetch(event.request)));
 });
