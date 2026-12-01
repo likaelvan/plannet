@@ -6,6 +6,7 @@ test('database enforces account isolation, revision checks, recovery and deletio
  await db.exec(await fs.readFile(new URL('../../supabase/migrations/202611120001_profiles.sql',import.meta.url),'utf8'));
  await db.exec(await fs.readFile(new URL('../../supabase/migrations/202611120002_repeating_tasks.sql',import.meta.url),'utf8'));
  await db.exec(await fs.readFile(new URL('../../supabase/migrations/202611120003_calendar_repeats.sql',import.meta.url),'utf8'));
+ await db.exec(await fs.readFile(new URL('../../supabase/migrations/202612010004_task_times.sql',import.meta.url),'utf8'));
  const as=async(id)=>{await db.exec('reset role;set role authenticated;');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id]);};
  await as(alice);await db.query('insert into public.profiles(id,name,username) values($1,$2,$3)',[alice,'Alice','alice']);
  let row=(await db.query('select public.load_planner() as plan')).rows[0].plan;
@@ -20,6 +21,14 @@ test('database enforces account isolation, revision checks, recovery and deletio
  for(const value of [0,1.5,'2',null]){doc.tasks[0].repeat.interval=value;await assert.rejects(db.query('select public.save_planner($1,$2)',[0,JSON.stringify(doc)]));}
  doc.tasks[0].repeat.interval=2;await db.query('select public.save_planner($1,$2)',[0,JSON.stringify(doc)]);
  assert.equal((await db.query('select public.load_planner() as plan')).rows[0].plan.data.tasks[0].repeat.interval,2);
+ });
+ await t.test('time slots reject reversed ranges and persist valid appointments',async()=>{
+ const row=(await db.query('select public.load_planner() as plan')).rows[0].plan;
+ row.data.tasks[0].timeSlot={start:'15:00',end:'14:00',zone:'Asia/Manila'};
+ await assert.rejects(db.query('select public.save_planner($1,$2)',[row.revision,JSON.stringify(row.data)]),/Invalid task time range/);
+ row.data.tasks[0].timeSlot={start:'14:00',end:'15:00',zone:'Asia/Manila'};
+ await db.query('select public.save_planner($1,$2)',[row.revision,JSON.stringify(row.data)]);
+ assert.equal((await db.query('select public.load_planner() as plan')).rows[0].plan.data.tasks[0].timeSlot.end,'15:00');
  });
  await db.exec('reset role;set role anon;');await db.query("select set_config('request.jwt.claim.sub','',false)");
  await t.test('anonymous callers cannot read data or invoke account functions',async()=>{await assert.rejects(db.query('select * from public.profiles'),/permission denied/);await assert.rejects(db.query('select public.load_planner()'),/permission denied/);await assert.rejects(db.query('select public.delete_my_account()'),/permission denied/);});

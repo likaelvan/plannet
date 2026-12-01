@@ -42,3 +42,17 @@ globalThis.PlannetTimer={
   else {run.delayMs+=Math.max(0,now-run.pausedAt);run.pausedAt=null;}
  }
 };
+
+globalThis.PlannetTimeSlot={
+ validate(slot,date){
+  if(!slot||!date||!/^([01]\d|2[0-3]):[0-5]\d$/.test(slot.start)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(slot.end)||slot.end<=slot.start||typeof slot.zone!=='string'||!slot.zone||slot.zone.length>100)throw Error('Choose a date and an end time later than the start time.');
+  new Intl.DateTimeFormat('en',{timeZone:slot.zone});return slot;
+ },
+ minutes(slot){const m=s=>Number(s.slice(0,2))*60+Number(s.slice(3));return m(slot.end)-m(slot.start);},
+ kind(task,now=new Date()){
+  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:task.timeSlot.zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(now);const v=k=>parts.find(p=>p.type===k).value;
+  const date=`${v('year')}-${v('month')}-${v('day')}`,time=`${v('hour')}:${v('minute')}`;
+  return task.deadline<date||(task.deadline===date&&time>=task.timeSlot.end)?'overdue':task.deadline===date?'today':'upcoming';
+ },
+ label(slot){const fmt=s=>{const h=Number(s.slice(0,2));return `${h%12||12}:${s.slice(3)} ${h<12?'AM':'PM'}`;};return `${fmt(slot.start)}–${fmt(slot.end)} · ${slot.zone.split('/').pop().replaceAll('_',' ')}`;}
+};

@@ -134,3 +134,5 @@ References: https://supabase.com/docs/guides/auth/social-sign-in/auth-google and
 ### Updating an installed app after the callback-cache fix
 
 Cloudflare redirects `/index.html` to `/`. The offline shell now caches the canonical root and returns a fresh response for navigation, avoiding Chromium ERR_FAILED from replaying a redirected cached response. Worker code and index content both contribute to the cache version. After deployment, close all Plannet tabs and installed app windows, open the plain production root to allow the new worker to install, then close and reopen once more. A fresh private window provides a clean test without removing offline drafts.
+
+For optional task start/end times, run `supabase/migrations/202612010004_task_times.sql` once in the SQL editor. This adds validation; existing data is preserved. Fixed task times are saved with their original time zone and do not override a timed tab’s sequential schedule.
