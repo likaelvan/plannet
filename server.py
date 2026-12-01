@@ -61,10 +61,13 @@ def validate(data):
         if slot is not None:
             try:
                 if not isinstance(slot,dict) or not task['deadline'] or not isinstance(slot.get('zone'),str) or not 1<=len(slot['zone'])<=100: raise ValueError()
-                for k in ('start','end'):
+                for k in (('start','end') if slot.get('end') not in (None,'') else ('start',)):
                     if not isinstance(slot.get(k),str) or dt.time.fromisoformat(slot[k]).strftime('%H:%M')!=slot[k]: raise ValueError()
                 start_date=slot.get('startDate',task['deadline'])
-                if dt.date.fromisoformat(start_date).isoformat()!=start_date or task['deadline']+'T'+slot['end']<=start_date+'T'+slot['start']: raise ValueError()
+                if dt.date.fromisoformat(start_date).isoformat()!=start_date: raise ValueError()
+                if slot.get('end') not in (None,''):
+                    if task['deadline']+'T'+slot['end']<=start_date+'T'+slot['start']: raise ValueError()
+                elif start_date!=task['deadline']: raise ValueError()
             except (ValueError,TypeError): raise ValueError('Invalid task time range.')
         repeat=task.get('repeat')
         if repeat is not None:
@@ -148,7 +151,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.allowed():return self.reply(403,{'error':'Use the local Plannet address.'})
         path=urlparse(self.path).path
         if path=='/api/state':return self.reply(200,read_state())
-        files={'/':'index.html','/app.js':'app.js','/style.css':'style.css','/favicon.svg':'favicon.svg','/recurrence.js':'recurrence.js','/themes.css':'themes.css'}
+        files={'/':'index.html','/app.js':'app.js','/style.css':'style.css','/favicon.svg':'favicon.svg','/calendar.js':'calendar.js','/recurrence.js':'recurrence.js','/themes.css':'themes.css'}
         if path not in files:return self.reply(404,{'error':'Not found.'})
         file=ROOT/'static'/files[path];body=file.read_bytes()
         self.send_response(200);self.send_header('Content-Type',mimetypes.guess_type(file)[0] or 'text/plain');self.send_header('Content-Length',str(len(body)));self.send_header('Cache-Control','no-cache');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'");self.end_headers();self.wfile.write(body)

@@ -49,7 +49,7 @@ async function commit(change){
  catch(e){$('#save-state').textContent='Save failed — try again';notify(e.message);return false;}
  finally{saving=false;}
 }
-function order(a,b){const rank={today:0,overdue:1,upcoming:2,undated:3,complete:4};return rank[alertFor(a)]-rank[alertFor(b)]||(a.deadline||'9999').localeCompare(b.deadline||'9999')||data.tasks.indexOf(a)-data.tasks.indexOf(b);}
+function order(a,b){const rank={today:0,overdue:1,upcoming:2,started:2,undated:3,complete:4};return rank[alertFor(a)]-rank[alertFor(b)]||(a.deadline||'9999').localeCompare(b.deadline||'9999')||data.tasks.indexOf(a)-data.tasks.indexOf(b);}
 function matches(t){const q=$('#search').value.trim().toLowerCase();const s=$('#status-filter').value;return (!q||`${t.title} ${t.notes}`.toLowerCase().includes(q))&&(s==='all'||status(t)===s)&&($('#show-done').checked||s==='Complete'||view==='complete'||!t.done);}
 function dateLabel(t){if(!t.deadline)return '';const d=new Date(t.deadline+'T12:00:00');const kind=alertFor(t);return kind==='today'?(t.timeSlot?'Today':'Due today'):`${kind==='overdue'?'Overdue · ':''}${d.toLocaleDateString(undefined,{month:'short',day:'numeric',...(d.getFullYear()!==new Date().getFullYear()?{year:'numeric'}:{})})}`;}
 function taskRow(t,depth=0,flat=false,context=false){
@@ -60,15 +60,16 @@ function taskRow(t,depth=0,flat=false,context=false){
 }
 function render(){
  if(!data)return;
- if(!['overview','today','overdue','open','complete'].includes(view)&&!data.tabs.some(t=>t.id===view))view='overview';
+ if(!['overview','calendar','today','overdue','open','complete'].includes(view)&&!data.tabs.some(t=>t.id===view))view='overview';
  updateClock();
  for(const k of ['today','overdue'])$(`#count-${k}`).textContent=data.tasks.filter(t=>alertFor(t)===k).length;
  $('#count-open').textContent=data.tasks.filter(t=>!t.done).length;$('#count-complete').textContent=data.tasks.filter(t=>t.done).length;
  document.querySelectorAll('.stat').forEach(b=>b.classList.toggle('selected',b.dataset.view===view));
- $('#tabs').innerHTML=`<button class="tab ${['overview','today','overdue','open','complete'].includes(view)?'selected':''}" data-tab="overview"><span>◫</span> Overview</button><span class="tab-divider"></span>${data.tabs.map(t=>`<button class="tab ${view===t.id?'selected':''}" data-tab="${esc(t.id)}"><i style="background:${esc(t.color)}"></i>${esc(t.name)}${t.timed?'<span class="timed-clock" title="Timed tab"><svg class="small-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2" stroke-linecap="round"/></svg></span>':''}<small>${data.tasks.filter(x=>x.tabId===t.id&&!x.done).length}</small></button>`).join('')}<button class="tab add-tab" data-tab="new" title="New tab" aria-label="New tab"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke-linecap="round"/></svg></button>`;
+ $('#tabs').innerHTML=`<button class="tab ${['overview','today','overdue','open','complete'].includes(view)?'selected':''}" data-tab="overview"><span>◫</span> Overview</button><button class="tab ${view==='calendar'?'selected':''}" data-tab="calendar"><svg class="small-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 11h18"/></svg> Calendar</button><span class="tab-divider"></span>${data.tabs.map(t=>`<button class="tab ${view===t.id?'selected':''}" data-tab="${esc(t.id)}"><i style="background:${esc(t.color)}"></i>${esc(t.name)}${t.timed?'<span class="timed-clock" title="Timed tab"><svg class="small-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2" stroke-linecap="round"/></svg></span>':''}<small>${data.tasks.filter(x=>x.tabId===t.id&&!x.done).length}</small></button>`).join('')}<button class="tab add-tab" data-tab="new" title="New tab" aria-label="New tab"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke-linecap="round"/></svg></button>`;
  const tab=data.tabs.find(t=>t.id===view);$('#manage-tab').hidden=!tab;$('#remove-tab').hidden=!tab;$('#new-category').hidden=!tab;
- $('.workspace-head').hidden=view==='overview';$('.workspace').classList.toggle('no-heading',view==='overview');$('#view-caption').hidden=true;const scheduled=!!tab?.timed;
- $('.filters').hidden=scheduled;$('#day-plan').hidden=!scheduled;$('#task-list').hidden=scheduled;$('#new-category').hidden=!tab||scheduled;
+ $('.workspace-head').hidden=['overview','calendar'].includes(view);$('.workspace').classList.toggle('no-heading',['overview','calendar'].includes(view));$('#view-caption').hidden=true;const scheduled=!!tab?.timed;
+ $('.filters').hidden=scheduled;$('#day-plan').hidden=!scheduled;$('#task-list').hidden=scheduled||view==='calendar';$('#calendar-view').hidden=view!=='calendar';$('#new-category').hidden=!tab||scheduled;
+ if(view==='calendar'){renderCalendar();return;}
  if(scheduled){$('#view-title').textContent=tab.name;$('#view-caption').textContent='Timed schedule · plan as far ahead as you need.';renderDayPlan();return;}
  const names={overview:'The bigger picture',today:'A little focus for today',overdue:'Time to catch up',open:'Everything in motion',complete:'Look how far you’ve come'};
  $('#view-title').textContent=tab?tab.name:names[view];$('#view-caption').textContent=tab?'Your tasks, organized into a little more clarity.':'Tasks and subtasks across all your spaces. Today comes first.';
@@ -87,7 +88,7 @@ function openTask(id=null,parentId=null,categoryId=null){
  const tabId=t?.tabId||parent?.tabId||data.categories.find(c=>c.id===categoryId)?.tabId||(data.tabs.some(x=>x.id===view)?view:data.tabs[0].id);
  $('#task-form').reset();$('#task-dialog-title').textContent=t?'Edit task':parent?'New subtask':'New task';$('#task-title').value=t?.title||'';
  $('#task-tab').innerHTML=options(data.tabs,tabId);taskCategories(t?.categoryId||parent?.categoryId||categoryId);taskParents(t?.parentId||parentId||'');
- $('#task-date').value=t?.deadline||'';$('#task-hours').value=t?.hours==null?'':Math.floor(Math.round(t.hours*60)/60);$('#task-minutes').value=t?.hours==null?'':Math.round(t.hours*60)%60;$('#task-progress').value=t?.progress||'Not started';$('#task-notes').value=t?.notes||'';setupRepeatForm(t);$('#task-start-time').value=t?.timeSlot?`${t.timeSlot.startDate||t.deadline}T${t.timeSlot.start}`:'';$('#task-end-time').value=t?.timeSlot?`${t.deadline}T${t.timeSlot.end}`:'';$('#repeat-first-date').value=t?.deadline||today();$('#task-time-zone').dataset.zone=t?.timeSlot?.zone||selectedZone;updateTimeFields();
+ $('#task-date').value=t?.deadline||'';$('#task-hours').value=t?.hours==null?'':Math.floor(Math.round(t.hours*60)/60);$('#task-minutes').value=t?.hours==null?'':Math.round(t.hours*60)%60;$('#task-progress').value=t?.progress||'Not started';$('#task-notes').value=t?.notes||'';setupRepeatForm(t);$('#task-start-time').value=t?.timeSlot?`${t.timeSlot.startDate||t.deadline}T${t.timeSlot.start}`:'';$('#task-end-time').value=t?.timeSlot?.end?`${t.deadline}T${t.timeSlot.end}`:'';$('#repeat-first-date').value=t?.deadline||today();$('#task-time-zone').dataset.zone=t?.timeSlot?.zone||selectedZone;updateTimeFields();
  $('#task-form-note').textContent=t&&descendants(t.id).size>1?'Moving this task also moves its subtasks to the selected tab and category.':'Subtasks have their own deadlines and completion status.';
  if(!$('#task-category').options.length){notify('Add a category in this tab first.');view=tabId;render();openCategory();return;}
  $('#task-dialog').showModal();$('#task-title').focus();
@@ -100,7 +101,7 @@ $('#tabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(!b)return;if(b.
 document.querySelectorAll('.stat').forEach(b=>b.onclick=()=>{view=b.dataset.view;$('#status-filter').value='all';render();});
 $('.brand').onclick=e=>{e.preventDefault();view='overview';render();};
 for(const id of ['search','status-filter','show-done'])$('#'+id).addEventListener('input',render);
-$('#new-task').onclick=()=>openTask();$('#new-category').onclick=()=>openCategory();$('#manage-tab').onclick=()=>openTab(view);$('#help').onclick=()=>{$('#zone-dialog').close();$('#help-dialog').showModal();};
+$('#new-task').onclick=()=>view==='calendar'?addCalendarTask():openTask();$('#new-category').onclick=()=>openCategory();$('#manage-tab').onclick=()=>openTab(view);$('#help').onclick=()=>{$('#zone-dialog').close();$('#help-dialog').showModal();};
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
 $('#task-tab').onchange=()=>taskCategories();$('#task-category').onchange=()=>taskParents();
 $('#task-list').onclick=async e=>{
@@ -116,7 +117,7 @@ $('#task-list').onclick=async e=>{
 $('#task-form').onsubmit=async e=>{
  e.preventDefault();const title=$('#task-title').value.trim();if(!title)return notify('Give your task a description.');
  const task={...(editingTask?byId(editingTask):{}),id:editingTask||uid(),title,tabId:$('#task-tab').value,categoryId:$('#task-category').value,parentId:$('#task-parent').value||null,deadline:$('#task-date').value,hours:$('#task-hours').value===''&&$('#task-minutes').value===''?null:(Number($('#task-hours').value)*60+Number($('#task-minutes').value))/60,progress:$('#task-progress').value,notes:$('#task-notes').value.trim(),done:editingTask?byId(editingTask).done:false};
- try{const start=$('#task-start-time').value,end=$('#task-end-time').value;if(start||end){if(!start||!end)throw Error('Choose both Start and End, or leave both blank.');task.deadline=end.slice(0,10);task.timeSlot=PlannetTimeSlot.validate({startDate:start.slice(0,10),start:start.slice(11),end:end.slice(11),zone:$('#task-time-zone').dataset.zone},task.deadline);task.hours=PlannetTimeSlot.minutes(task.timeSlot,task.deadline)/60;}else{task.timeSlot=null;}
+ try{const start=$('#task-start-time').value,end=$('#task-end-time').value;if(start||end){if(!start)throw Error('Choose a Start before adding an End.');task.deadline=(end||start).slice(0,10);task.timeSlot=PlannetTimeSlot.validate({startDate:start.slice(0,10),start:start.slice(11),end:end.slice(11),zone:$('#task-time-zone').dataset.zone},task.deadline);task.hours=end?PlannetTimeSlot.minutes(task.timeSlot,task.deadline)/60:null;}else{task.timeSlot=null;}
  task.repeat=readRepeatForm();if(task.repeat){if(!task.timeSlot)task.deadline=$('#repeat-first-date').value;const prior=task.deadline;task.deadline=PlannetRepeat.align(task.deadline,task.repeat);if(task.timeSlot?.startDate){const delta=(Date.parse(task.deadline)-Date.parse(prior))/86400000;const d=new Date(task.timeSlot.startDate+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+delta);task.timeSlot.startDate=d.toISOString().slice(0,10);}}}catch(error){return notify(error.message);}
  if(!task.categoryId)return notify('Choose a category first.');
  const ids=editingTask?descendants(editingTask):new Set();const ok=await commit(d=>{if(editingTask){d.tasks=d.tasks.map(t=>t.id===task.id?task:ids.has(t.id)?{...t,tabId:task.tabId,categoryId:task.categoryId}:t);}else {d.tasks.push(task);const tab=d.tabs.find(t=>t.id===task.tabId);if(tab?.timed&&tab.schedule&&!tab.schedule.taskIds.includes(task.id))tab.schedule.taskIds.push(task.id);}});
@@ -172,8 +173,9 @@ planRows.addEventListener('pointercancel',clearDrag);
 planRows.addEventListener('keydown',async e=>{const handle=e.target.closest('[data-drag-id]');if(!handle)return;if(e.key==='Escape'){clearDrag();return;}if(!['ArrowUp','ArrowDown'].includes(e.key))return;e.preventDefault();const id=handle.dataset.dragId,ids=currentPlan().taskIds,i=ids.indexOf(id),j=i+(e.key==='ArrowUp'?-1:1);if(j<0||j>=ids.length)return;await changePlan(p=>p.taskIds=reordered(p.taskIds,id,ids[j],j>i));[...planRows.querySelectorAll('[data-drag-id]')].find(h=>h.dataset.dragId===id)?.focus();});
 
 
-function updateTimeFields(){const start=$('#task-start-time').value,end=$('#task-end-time').value,on=!!(start||end);$('#task-start-time').required=on;$('#task-end-time').required=on;$('#estimated-duration').hidden=on;$('#task-hours').disabled=on;$('#task-minutes').disabled=on;$('#task-time-zone').textContent=`Time zone: ${$('#task-time-zone').dataset.zone||selectedZone}. Leave both fields blank for an unscheduled task.`;$('#repeat-date-label').hidden=on;$('#repeat-first-date').required=!!$('#task-repeat').value&&!on;
+function updateTimeFields(){const start=$('#task-start-time').value,end=$('#task-end-time').value,on=!!(start||end);$('#task-start-time').required=!!end;$('#task-end-time').required=false;$('#estimated-duration').hidden=on;$('#task-hours').disabled=on;$('#task-minutes').disabled=on;$('#task-time-zone').textContent=`Time zone: ${$('#task-time-zone').dataset.zone||selectedZone}. End is optional. Leave both fields blank for an unscheduled task.`;$('#repeat-date-label').hidden=on;$('#repeat-first-date').required=!!$('#task-repeat').value&&!on;
  const oldDate=$('#task-date').value;$('#schedule-summary').textContent=!on&&oldDate&&!$('#task-repeat').value?`Existing date-only task: ${oldDate}. Set Start and End to replace it, or Clear schedule to remove it.`:'';
+ if(start&&!end)$('#schedule-summary').textContent='Start set · no end time or duration. This task will not become overdue from its start time alone.';
  if(start&&end){try{const slot=PlannetTimeSlot.validate({startDate:start.slice(0,10),start:start.slice(11),end:end.slice(11),zone:$('#task-time-zone').dataset.zone||selectedZone},end.slice(0,10));const minutes=PlannetTimeSlot.minutes(slot,end.slice(0,10));$('#schedule-summary').textContent=`Duration: ${durationLabel(minutes)} · calculated from Start and End`;}catch{$('#schedule-summary').textContent='End must be later than Start.';}}}
 for(const id of ['task-start-time','task-end-time'])$('#'+id).oninput=()=>{if(!$('#task-start-time').value&&!$('#task-end-time').value)$('#task-date').value='';updateTimeFields();};
 $('#clear-schedule').onclick=()=>{$('#task-start-time').value='';$('#task-end-time').value='';$('#task-date').value='';updateTimeFields();};
@@ -189,5 +191,40 @@ function applyTheme(value){theme=['light','dark','sage'].includes(value)?value:'
 $('#theme-toggle').onclick=()=>applyTheme(['light','dark','sage'][(['light','dark','sage'].indexOf(theme)+1)%3]);
 document.querySelectorAll('[data-theme-choice]').forEach(b=>b.onclick=()=>applyTheme(b.dataset.themeChoice));applyTheme(theme);
 window.addEventListener('plannet-profile-updated',e=>{displayName=e.detail.name;$('#user-name').value=displayName;updateClock();});
+
+let calendarDay=today(),calendarMonth=PlannetCalendar.month(calendarDay),calendarTab='';
+const calendarDateLabel=(day,options)=>new Intl.DateTimeFormat(undefined,{timeZone:'UTC',...options}).format(new Date(day+'T12:00:00Z'));
+function calendarTime(task,day){
+ if(!task.timeSlot)return 'Date only';
+ if((task.timeSlot.startDate||task.deadline)<day)return 'Continues';
+ const [h,m]=task.timeSlot.start.split(':');return `${Number(h)%12||12}:${m} ${Number(h)<12?'AM':'PM'}`;
+}
+function renderCalendar(){
+ if(calendarTab&&!data.tabs.some(t=>t.id===calendarTab))calendarTab='';
+ const active=document.activeElement,focusDay=active?.dataset.calendarDay,focusTask=active?.dataset.calendarTask;
+ $('#calendar-month').textContent=calendarDateLabel(calendarMonth,{month:'long',year:'numeric'});
+ $('#calendar-tab-filter').innerHTML='<option value="">All tabs</option>'+options(data.tabs,calendarTab);$('#calendar-tab-filter').value=calendarTab;
+ const candidates=data.tasks.filter(t=>(!calendarTab||t.tabId===calendarTab)&&matches(t));
+ const days=PlannetCalendar.grid(calendarMonth),buckets=PlannetCalendar.bucket(candidates,days);
+ const inMonth=candidates.filter(t=>{const r=PlannetCalendar.range(t);return r&&r.start<PlannetCalendar.month(calendarMonth,1)&&r.end>=calendarMonth;});
+ $('#result-count').textContent=`${inMonth.length} dated task${inMonth.length===1?'':'s'} this month`;
+ $('#calendar-grid').innerHTML=days.map(day=>{const tasks=buckets.get(day),isToday=day===today();return `<button type="button" class="calendar-day ${day.slice(0,7)!==calendarMonth.slice(0,7)?'outside-month':''} ${isToday?'is-today':''} ${day===calendarDay?'selected':''}" data-calendar-day="${day}" aria-pressed="${day===calendarDay}" ${isToday?'aria-current="date"':''} aria-label="${esc(calendarDateLabel(day,{weekday:'long',month:'long',day:'numeric',year:'numeric'}))}, ${tasks.length} task${tasks.length===1?'':'s'}"><span class="calendar-day-number">${Number(day.slice(-2))}</span><span class="calendar-previews" aria-hidden="true">${tasks.slice(0,2).map(t=>`<span class="calendar-preview ${t.done?'is-complete':''}"><i style="background:${esc(data.tabs.find(tab=>tab.id===t.tabId)?.color||'#6751c5')}"></i><span>${esc(calendarTime(t,day))} · ${esc(t.title)}</span></span>`).join('')}${tasks.length>2?`<span class="calendar-more">+${tasks.length-2} more</span>`:''}</span>${tasks.length?`<span class="calendar-mobile-count" aria-hidden="true">${tasks.length}</span>`:''}</button>`;}).join('');
+ const tasks=candidates.filter(t=>PlannetCalendar.onDay(t,calendarDay)).sort(PlannetCalendar.compare);
+ $('#calendar-day-title').textContent=calendarDateLabel(calendarDay,{weekday:'long',month:'long',day:'numeric',year:'numeric'});
+ $('#calendar-agenda').innerHTML=tasks.length?tasks.map(t=>{const tab=data.tabs.find(x=>x.id===t.tabId),category=data.categories.find(x=>x.id===t.categoryId);return `<article class="calendar-entry ${t.done?'is-complete':''}"><input type="checkbox" data-calendar-task="${esc(t.id)}" ${t.done?'checked':''} aria-label="Complete ${esc(t.title)}"><button type="button" data-calendar-edit="${esc(t.id)}"><span class="calendar-entry-title">${esc(t.title)}</span><span class="calendar-entry-meta"><i style="background:${esc(tab?.color||'#6751c5')}"></i>${esc(tab?.name)} · ${esc(category?.name)}${t.parentId?' · Subtask':''}</span><span class="calendar-entry-time">${t.timeSlot?esc(PlannetTimeSlot.label(t.timeSlot,t.deadline)):'Date only'}${t.repeat?' · '+esc(PlannetRepeat.label(t)):''}</span></button><span class="badge ${alertFor(t)}">${esc(status(t))}</span></article>`;}).join(''):'<p class="calendar-empty">No tasks for this day match your filters.</p>';
+ $('#calendar-note').textContent='Dates and times follow each task’s saved time zone. Tasks without dates and timed-tab estimates stay in their tabs. Repeating tasks appear as each occurrence is created.';
+ if(focusDay)document.querySelector(`[data-calendar-day="${focusDay}"]`)?.focus({preventScroll:true});
+ if(focusTask)[...document.querySelectorAll('[data-calendar-task]')].find(e=>e.dataset.calendarTask===focusTask)?.focus({preventScroll:true});
+}
+function selectCalendarDay(day){calendarDay=day;calendarMonth=PlannetCalendar.month(day);render();}
+function addCalendarTask(){openTask();if(!$('#task-dialog').open)return;$('#task-start-time').value=calendarDay+'T09:00';$('#task-end-time').value='';$('#repeat-first-date').value=calendarDay;updateTimeFields();}
+$('#calendar-prev').onclick=()=>selectCalendarDay(PlannetCalendar.month(calendarMonth,-1));
+$('#calendar-next').onclick=()=>selectCalendarDay(PlannetCalendar.month(calendarMonth,1));
+$('#calendar-today').onclick=()=>selectCalendarDay(today());
+$('#calendar-tab-filter').onchange=e=>{calendarTab=e.target.value;render();};
+$('#calendar-add').onclick=addCalendarTask;
+$('#calendar-grid').onclick=e=>{const b=e.target.closest('[data-calendar-day]');if(b)selectCalendarDay(b.dataset.calendarDay);};
+$('#calendar-grid').onkeydown=e=>{const b=e.target.closest('[data-calendar-day]'),delta={ArrowLeft:-1,ArrowRight:1,ArrowUp:-7,ArrowDown:7}[e.key];if(!b||!delta)return;e.preventDefault();selectCalendarDay(PlannetCalendar.shift(b.dataset.calendarDay,delta));document.querySelector(`[data-calendar-day="${calendarDay}"]`)?.focus();};
+$('#calendar-agenda').onclick=async e=>{const edit=e.target.closest('[data-calendar-edit]');if(edit)return openTask(edit.dataset.calendarEdit);const check=e.target.closest('[data-calendar-task]');if(check){const ok=await completeTask(check.dataset.calendarTask,check.checked);if(!ok)render();}};
 
 load().catch(e=>{$('#save-state').textContent='Not connected';$('#task-list').innerHTML='<div class="empty"><h3>Could not open your planner.</h3><p>Make sure the Plannet server is running, then refresh this page.</p></div>';notify(e.message);});

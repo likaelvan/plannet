@@ -150,3 +150,9 @@ Use **Profile** for your name, greeting language, time zone, and appearance. The
 Start begins the timeline at the current instant. Pause freezes schedule-overdue detection; Continue shifts the schedule by the paused duration. Unfinished tasks turn red after their planned finish. The timer persists across reloads. Calendar deadlines remain independent of pauses. Tasks can still be added, edited, removed, and reordered; this recalculates their planned times. Set every duration before starting.
 
 Repeats also support months and years. Short months clamp to their last day; a fixed January 31 repeat returns to March 31 after February. A fixed February 29 yearly repeat returns to February 29 in leap years.
+
+### Calendar
+
+Open Calendar beside Overview to browse dated tasks across tabs. Select a day to edit or complete tasks, or use + Task to start a task on that date. Search, status, completed-task and tab filters apply to the calendar. Multi-day tasks appear on every occupied date; a midnight end does not occupy the following day. Dates follow each task's saved time zone. Undated tasks and timed-tab estimates remain in their own tabs. Repeats appear as occurrences are created, rather than projecting future copies.
+
+Start can be saved without End. Such tasks have no calculated duration or automatic overdue state based on the start time alone. Add End later to calculate duration and enable end-time overdue checks. Cloud accounts need migration 006 before saving tasks without End.
