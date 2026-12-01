@@ -39,6 +39,14 @@ class PlannerTests(unittest.TestCase):
         for value in (0,1.5,'2',True,None):
             task['repeat']['interval']=value
             with self.subTest(value=value),self.assertRaises(ValueError):server.validate(d)
+    def test_start_only_task(self):
+        d=server.seed();task=d['tasks'][0];task['deadline']='2026-12-01';task['hours']=None
+        task['timeSlot']={'startDate':'2026-12-01','start':'14:00','end':'','zone':'Asia/Manila'}
+        self.assertEqual(server.write_state(d,0)['data']['tasks'][0]['timeSlot']['end'],'')
+        task['timeSlot']['end']='13:00'
+        with self.assertRaises(ValueError):server.validate(d)
+        task['timeSlot']['end']='';task['timeSlot']['startDate']='2026-11-30'
+        with self.assertRaises(ValueError):server.validate(d)
     def test_empty_planner_is_valid(self):self.assertEqual(server.validate({'tabs':[],'categories':[],'tasks':[]})['tasks'],[])
     def test_http_and_origin_protection(self):
         srv=server.ThreadingHTTPServer(('127.0.0.1',0),server.Handler);thread=threading.Thread(target=srv.serve_forever,daemon=True);thread.start();base=f'http://127.0.0.1:{srv.server_port}'

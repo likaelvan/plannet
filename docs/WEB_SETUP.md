@@ -138,3 +138,7 @@ Cloudflare redirects `/index.html` to `/`. The offline shell now caches the cano
 For optional task start/end times, run `supabase/migrations/202612010004_task_times.sql` once in the SQL editor. This adds validation; existing data is preserved. Fixed task times are saved with their original time zone and do not override a timed tab’s sequential schedule.
 
 For Start/End date-time ranges, run `supabase/migrations/202612010005_task_date_ranges.sql` after 004. This supports ranges spanning days. Unscheduled tasks keep an estimated duration. Legacy date-only tasks retain their date until explicitly cleared or replaced. Profile now contains storage usage, Sync, Import backup and Sign out.
+
+### Calendar and optional End
+
+The Calendar view needs no database changes. To save a Start without an End, run `supabase/migrations/202612010006_optional_task_end.sql` in the Supabase SQL Editor before using the new build. It updates validation without changing task data and ensures the validation trigger exists. It is safe to rerun. Then merge the app changes into main, wait for the Cloudflare Pages production build, and close/reopen all Plannet windows to load the new cached version.
