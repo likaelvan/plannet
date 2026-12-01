@@ -11,3 +11,12 @@ test('fixed times validate, calculate duration, and become overdue in their save
  const data={tasks:[{...task,id:'a',repeat:{unit:'day',interval:1,weekday:1,mode:'fixed',paused:false},done:false}]};
  const next=PlannetRepeat.finish(data,'a',true,'2026-12-01',()=> 'b');assert.deepEqual(next.timeSlot,slot);assert.equal(next.deadline,'2026-12-02');
 });
+
+test('multi-day ranges retain both dates and shift together when repeated',()=>{
+ const slot={startDate:'2026-12-01',start:'23:00',end:'01:00',zone:'Asia/Manila'};
+ S.validate(slot,'2026-12-02');assert.equal(S.minutes(slot,'2026-12-02'),120);
+ assert.equal(S.kind({deadline:'2026-12-02',timeSlot:slot},new Date('2026-12-01T15:30:00Z')),'today');
+ assert.throws(()=>S.validate({...slot,startDate:'2026-12-03'},'2026-12-02'));
+ const data={tasks:[{id:'a',deadline:'2026-12-02',timeSlot:slot,done:false,repeat:{unit:'day',mode:'fixed',interval:1,paused:false,weekday:1}}]};
+ const next=PlannetRepeat.finish(data,'a',true,'2026-12-02',()=> 'b');assert.equal(next.deadline,'2026-12-03');assert.equal(next.timeSlot.startDate,'2026-12-02');
+});

@@ -18,6 +18,7 @@ globalThis.PlannetRepeat=(()=>{
   if(wasDone||!task.repeat||task.repeat.paused||task.nextOccurrenceId)return null;
   if(['month','year'].includes(task.repeat.unit)&&!task.repeat.anchorDate)task.repeat.anchorDate=task.deadline;
   const next={...structuredClone(task),id:newId(),done:false,progress:'Not started',deadline:nextDate(task.deadline,task.repeat,completed),seriesId:task.seriesId||task.id};
+  if(next.timeSlot?.startDate){const d=new Date(next.timeSlot.startDate+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+(Date.parse(next.deadline)-Date.parse(task.deadline))/86400000);next.timeSlot.startDate=d.toISOString().slice(0,10);}
   delete next.nextOccurrenceId;delete next.completedOn;delete next.skipped;
   task.seriesId=next.seriesId;task.nextOccurrenceId=next.id;data.tasks.push(next);
   // New occurrences belong to the task's tab, but don't extend a dated timed schedule automatically.
@@ -45,14 +46,14 @@ globalThis.PlannetTimer={
 
 globalThis.PlannetTimeSlot={
  validate(slot,date){
-  if(!slot||!date||!/^([01]\d|2[0-3]):[0-5]\d$/.test(slot.start)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(slot.end)||slot.end<=slot.start||typeof slot.zone!=='string'||!slot.zone||slot.zone.length>100)throw Error('Choose a date and an end time later than the start time.');
-  new Intl.DateTimeFormat('en',{timeZone:slot.zone});return slot;
+  if(!slot||!date||!/^([01]\d|2[0-3]):[0-5]\d$/.test(slot.start)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(slot.end)||`${date}T${slot.end}`<=`${slot.startDate||date}T${slot.start}`||typeof slot.zone!=='string'||!slot.zone||slot.zone.length>100)throw Error('Choose a date and an end time later than the start time.');
+  const dateOK=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;if(!dateOK(date)||(slot.startDate&&!dateOK(slot.startDate)))throw Error('Choose valid start and end dates.');new Intl.DateTimeFormat('en',{timeZone:slot.zone});return slot;
  },
- minutes(slot){const m=s=>Number(s.slice(0,2))*60+Number(s.slice(3));return m(slot.end)-m(slot.start);},
+ minutes(slot,date){const m=s=>Number(s.slice(0,2))*60+Number(s.slice(3));return (slot.startDate&&date?(Date.parse(date)-Date.parse(slot.startDate))/60000:0)+m(slot.end)-m(slot.start);},
  kind(task,now=new Date()){
   const parts=new Intl.DateTimeFormat('en-CA',{timeZone:task.timeSlot.zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(now);const v=k=>parts.find(p=>p.type===k).value;
   const date=`${v('year')}-${v('month')}-${v('day')}`,time=`${v('hour')}:${v('minute')}`;
-  return task.deadline<date||(task.deadline===date&&time>=task.timeSlot.end)?'overdue':task.deadline===date?'today':'upcoming';
+  return task.deadline<date||(task.deadline===date&&time>=task.timeSlot.end)?'overdue':date>=(task.timeSlot.startDate||task.deadline)&&date<=task.deadline?'today':'upcoming';
  },
- label(slot){const fmt=s=>{const h=Number(s.slice(0,2));return `${h%12||12}:${s.slice(3)} ${h<12?'AM':'PM'}`;};return `${fmt(slot.start)}–${fmt(slot.end)} · ${slot.zone.split('/').pop().replaceAll('_',' ')}`;}
+ label(slot,endDate){const fmt=s=>{const h=Number(s.slice(0,2));return `${h%12||12}:${s.slice(3)} ${h<12?'AM':'PM'}`;};return `${slot.startDate?slot.startDate+' · ':''}${fmt(slot.start)} → ${endDate&&slot.startDate&&endDate!==slot.startDate?endDate+' · ':''}${fmt(slot.end)} · ${slot.zone.split('/').pop().replaceAll('_',' ')}`;}
 };
