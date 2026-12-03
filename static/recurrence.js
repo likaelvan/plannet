@@ -56,5 +56,15 @@ globalThis.PlannetTimeSlot={
   if(!task.timeSlot.end)return task.deadline===date?'today':task.deadline<date?'started':'upcoming';
   return task.deadline<date||(task.deadline===date&&time>=task.timeSlot.end)?'overdue':date>=(task.timeSlot.startDate||task.deadline)&&date<=task.deadline?'today':'upcoming';
  },
- label(slot,endDate){const fmt=s=>{const h=Number(s.slice(0,2));return `${h%12||12}:${s.slice(3)} ${h<12?'AM':'PM'}`;};if(!slot.end)return `${slot.startDate||endDate} · ${fmt(slot.start)} · ${slot.zone.split('/').pop().replaceAll('_',' ')} · No end time`;return `${slot.startDate?slot.startDate+' · ':''}${fmt(slot.start)} → ${endDate&&slot.startDate&&endDate!==slot.startDate?endDate+' · ':''}${fmt(slot.end)} · ${slot.zone.split('/').pop().replaceAll('_',' ')}`;}
+ display(slot,endDate,referenceDate=new Date().toISOString().slice(0,10)){
+  const startDate=slot.startDate||endDate;
+  const includeYear=startDate.slice(0,4)!==referenceDate.slice(0,4)||endDate.slice(0,4)!==referenceDate.slice(0,4);
+  const date=d=>new Intl.DateTimeFormat('en-US',{timeZone:'UTC',month:'short',day:'numeric',...(includeYear?{year:'numeric'}:{})}).format(new Date(d+'T12:00:00Z'));
+  const time=s=>{const h=Number(s.slice(0,2));return `${h%12||12}:${s.slice(3)} ${h<12?'AM':'PM'}`;};
+  const zone=slot.zone.split('/').pop().replaceAll('_',' ');
+  if(!slot.end)return {lines:[date(startDate),`${time(slot.start)} · No end time`],zone};
+  if(startDate===endDate)return {lines:[date(startDate),`${time(slot.start)} – ${time(slot.end)}`],zone};
+  return {lines:[`${date(startDate)} · ${time(slot.start)}`,`→ ${date(endDate)} · ${time(slot.end)}`],zone};
+ },
+ label(slot,endDate){const display=this.display(slot,endDate||slot.startDate);return [...display.lines,display.zone].join(' · ');}
 };
