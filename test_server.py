@@ -47,6 +47,13 @@ class PlannerTests(unittest.TestCase):
         with self.assertRaises(ValueError):server.validate(d)
         task['timeSlot']['end']='';task['timeSlot']['startDate']='2026-11-30'
         with self.assertRaises(ValueError):server.validate(d)
+    def test_archive_persistence(self):
+        d=server.seed();d['tabs'][0]['archived']=True
+        server.write_state(d,0)
+        self.assertTrue(server.read_state()['data']['tabs'][0]['archived'])
+        self.assertEqual(server.read_state()['data']['tasks'],d['tasks'])
+        d['tabs'][0]['archived']='true'
+        with self.assertRaises(ValueError):server.validate(d)
     def test_empty_planner_is_valid(self):self.assertEqual(server.validate({'tabs':[],'categories':[],'tasks':[]})['tasks'],[])
     def test_http_and_origin_protection(self):
         srv=server.ThreadingHTTPServer(('127.0.0.1',0),server.Handler);thread=threading.Thread(target=srv.serve_forever,daemon=True);thread.start();base=f'http://127.0.0.1:{srv.server_port}'

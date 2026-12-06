@@ -10,7 +10,7 @@ export function validatePlanner(data){
  if(JSON.stringify(data).length>1000000)throw Error('Planner is too large (1 MB limit).');
  const ids=items=>{const set=new Set();for(const t of items){if(!t||typeof t.id!=='string'||!t.id||set.has(t.id))throw Error('Duplicate or invalid IDs.');set.add(t.id);}return set;};
  const tabs=ids(data.tabs),cats=ids(data.categories),tasks=ids(data.tasks);
- for(const t of data.tabs)if(typeof t.name!=='string'||!t.name.trim()||!/^#[0-9a-f]{6}$/i.test(t.color))throw Error('Invalid tab.');
+ for(const t of data.tabs)if((t.archived!==undefined&&typeof t.archived!=='boolean')||typeof t.name!=='string'||!t.name.trim()||!/^#[0-9a-f]{6}$/i.test(t.color))throw Error('Invalid tab.');
  for(const c of data.categories)if(!tabs.has(c.tabId)||typeof c.name!=='string')throw Error('Invalid category.');
  const taskMap=new Map(data.tasks.map(t=>[t.id,t]));
  for(const t of data.tasks){

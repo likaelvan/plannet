@@ -41,6 +41,7 @@ def validate(data):
         v=item.get(key)
         if not isinstance(v,str) or len(v)>limit or (required and not v.strip()): raise ValueError(f'Invalid {key}.')
     for tab in tabs.values():
+        if 'archived' in tab and type(tab['archived']) is not bool: raise ValueError('Invalid archive state.')
         text(tab,'name',60,True); text(tab,'color',7,True)
         if len(tab['color'])!=7 or tab['color'][0]!='#' or any(c not in '0123456789abcdefABCDEF' for c in tab['color'][1:]): raise ValueError('Invalid tab color.')
     for cat in cats.values():
