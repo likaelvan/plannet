@@ -54,6 +54,14 @@ class PlannerTests(unittest.TestCase):
         self.assertEqual(server.read_state()['data']['tasks'],d['tasks'])
         d['tabs'][0]['archived']='true'
         with self.assertRaises(ValueError):server.validate(d)
+    def test_pins_persist(self):
+        d=server.seed();d['tabs'][0]['pinned']=True;d['tasks'][0]['pinned']=True
+        server.write_state(d,0)
+        saved=server.read_state()['data'];self.assertTrue(saved['tabs'][0]['pinned']);self.assertTrue(saved['tasks'][0]['pinned'])
+        for record in (d['tabs'][0],d['tasks'][0]):
+            record['pinned']='true'
+            with self.assertRaises(ValueError):server.validate(d)
+            record['pinned']=True
     def test_empty_planner_is_valid(self):self.assertEqual(server.validate({'tabs':[],'categories':[],'tasks':[]})['tasks'],[])
     def test_http_and_origin_protection(self):
         srv=server.ThreadingHTTPServer(('127.0.0.1',0),server.Handler);thread=threading.Thread(target=srv.serve_forever,daemon=True);thread.start();base=f'http://127.0.0.1:{srv.server_port}'

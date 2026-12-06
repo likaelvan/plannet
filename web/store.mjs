@@ -10,10 +10,11 @@ export function validatePlanner(data){
  if(JSON.stringify(data).length>1000000)throw Error('Planner is too large (1 MB limit).');
  const ids=items=>{const set=new Set();for(const t of items){if(!t||typeof t.id!=='string'||!t.id||set.has(t.id))throw Error('Duplicate or invalid IDs.');set.add(t.id);}return set;};
  const tabs=ids(data.tabs),cats=ids(data.categories),tasks=ids(data.tasks);
- for(const t of data.tabs)if((t.archived!==undefined&&typeof t.archived!=='boolean')||typeof t.name!=='string'||!t.name.trim()||!/^#[0-9a-f]{6}$/i.test(t.color))throw Error('Invalid tab.');
+ for(const t of data.tabs)if((t.pinned!==undefined&&typeof t.pinned!=='boolean')||(t.archived!==undefined&&typeof t.archived!=='boolean')||typeof t.name!=='string'||!t.name.trim()||!/^#[0-9a-f]{6}$/i.test(t.color))throw Error('Invalid tab.');
  for(const c of data.categories)if(!tabs.has(c.tabId)||typeof c.name!=='string')throw Error('Invalid category.');
  const taskMap=new Map(data.tasks.map(t=>[t.id,t]));
  for(const t of data.tasks){
+  if(t.pinned!==undefined&&typeof t.pinned!=='boolean')throw Error('Invalid task pin.');
   if(!tabs.has(t.tabId)||!cats.has(t.categoryId)||data.categories.find(c=>c.id===t.categoryId).tabId!==t.tabId||typeof t.title!=='string'||!t.title.trim()||typeof t.notes!=='string'||typeof t.done!=='boolean'||!['Not started','In progress','Waiting','On hold'].includes(t.progress)||!(t.hours===null||(typeof t.hours==='number'&&Number.isFinite(t.hours)&&t.hours>=0&&t.hours<=100000)))throw Error('Invalid task.');
   if(typeof t.deadline!=='string'||(t.deadline&&(!/^\d{4}-\d{2}-\d{2}$/.test(t.deadline)||Number.isNaN(Date.parse(t.deadline)))))throw Error('Invalid deadline.');
   const slot=t.timeSlot;if(slot!=null&&(!slot||!t.deadline||!/^([01]\d|2[0-3]):[0-5]\d$/.test(slot.start)||(slot.end!=null&&slot.end!==''?(!/^([01]\d|2[0-3]):[0-5]\d$/.test(slot.end)||`${t.deadline}T${slot.end}`<=`${slot.startDate||t.deadline}T${slot.start}`):(slot.startDate||t.deadline)!==t.deadline)||(slot.startDate!=null&&(!/^\d{4}-\d{2}-\d{2}$/.test(slot.startDate)||!Number.isFinite(Date.parse(slot.startDate))))||typeof slot.zone!=='string'||!slot.zone||slot.zone.length>100))throw Error('Invalid task time range.');

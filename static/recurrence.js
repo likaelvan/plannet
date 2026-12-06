@@ -79,3 +79,8 @@ globalThis.PlannetArchive={
   if(archived&&tab.schedule?.runtime&&tab.schedule.runtime.pausedAt==null)tab.schedule.runtime.pausedAt=now;
  }
 };
+
+globalThis.PlannetPin={
+ compare(a,b){return Number(b.pinned===true)-Number(a.pinned===true);},
+ sorted(items){return [...items].sort(this.compare);}
+};
