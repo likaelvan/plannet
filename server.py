@@ -41,6 +41,7 @@ def validate(data):
         v=item.get(key)
         if not isinstance(v,str) or len(v)>limit or (required and not v.strip()): raise ValueError(f'Invalid {key}.')
     for tab in tabs.values():
+        if 'pinned' in tab and type(tab['pinned']) is not bool: raise ValueError('Invalid tab pin.')
         if 'archived' in tab and type(tab['archived']) is not bool: raise ValueError('Invalid archive state.')
         text(tab,'name',60,True); text(tab,'color',7,True)
         if len(tab['color'])!=7 or tab['color'][0]!='#' or any(c not in '0123456789abcdefABCDEF' for c in tab['color'][1:]): raise ValueError('Invalid tab color.')
@@ -48,6 +49,7 @@ def validate(data):
         text(cat,'name',80,True)
         if cat.get('tabId') not in tabs: raise ValueError('Category tab does not exist.')
     for task in tasks.values():
+        if 'pinned' in task and type(task['pinned']) is not bool: raise ValueError('Invalid task pin.')
         text(task,'title',2000,True);text(task,'notes',10000);text(task,'deadline',10)
         if task.get('tabId') not in tabs or task.get('categoryId') not in cats or cats[task['categoryId']]['tabId']!=task['tabId']: raise ValueError('Invalid task category.')
         if type(task.get('done')) is not bool or task.get('progress') not in STATUSES: raise ValueError('Invalid task status.')

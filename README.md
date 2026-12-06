@@ -164,3 +164,7 @@ Task progress can be changed directly from its dropdown in the task list or Cale
 ### Archived tabs
 
 Use the archive-box icon beside a tab's edit/delete controls to archive a regular or timed tab. Completed timed schedules also offer an **Archive tab** shortcut. The archive-box button in the tab bar opens **Archived tabs**, where Restore brings a tab back. Tasks and schedule links are preserved, while archived tabs and their own tasks are excluded from active lists, Calendar, summary counts, and other active timelines. Tasks borrowed from another active tab remain active there. Archiving pauses a running timer; restoring leaves it paused until Continue. Archived data remains in backups, syncs with the account, and counts toward planner storage. No SQL migration is required.
+
+### Pins
+
+Use the pin icon in a tab header or task row to pin/unpin. Pins are also available in the edit forms. Pinned tabs appear first after Overview and Calendar, preserving their existing order within each group. Pinned tasks appear first in Overview, their category or sibling group, and Calendar day lists; subtasks stay under their parent. Search and completed-task filters still apply. Pins never reorder a timed sequence. Pins sync with the account, survive archive/restore and backups, and are inherited by the next repeating occurrence. Unpinning restores the normal sorting rules. No SQL migration is required.
