@@ -68,3 +68,14 @@ globalThis.PlannetTimeSlot={
  },
  label(slot,endDate){const display=this.display(slot,endDate||slot.startDate);return [...display.lines,display.zone].join(' · ');}
 };
+
+// Archiving preserves tasks and schedule links; restoring never restarts a timer.
+globalThis.PlannetArchive={
+ tabs(data){return data.tabs.filter(t=>t.archived!==true);},
+ tasks(data){const archived=new Set(data.tabs.filter(t=>t.archived===true).map(t=>t.id));return data.tasks.filter(t=>!archived.has(t.tabId));},
+ set(data,id,archived,now=Date.now()){
+  const tab=data.tabs.find(t=>t.id===id);if(!tab)throw Error('Tab no longer exists.');
+  tab.archived=archived;
+  if(archived&&tab.schedule?.runtime&&tab.schedule.runtime.pausedAt==null)tab.schedule.runtime.pausedAt=now;
+ }
+};
