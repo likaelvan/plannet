@@ -227,7 +227,8 @@ $('#theme-toggle').onclick=()=>applyTheme(['light','dark','sage'][(['light','dar
 document.querySelectorAll('[data-theme-choice]').forEach(b=>b.onclick=()=>applyTheme(b.dataset.themeChoice));applyTheme(theme);
 window.addEventListener('plannet-profile-updated',e=>{displayName=e.detail.name;$('#user-name').value=displayName;updateClock();});
 
-let calendarDay=today(),calendarMonth=PlannetCalendar.month(calendarDay),calendarTab='';
+let calendarDay=today(),calendarMonth=PlannetCalendar.month(calendarDay),calendarTab='',calendarMode='month';
+try{if(localStorage.getItem('plannet-calendar-mode')==='week')calendarMode='week';}catch{}
 const calendarDateLabel=(day,options)=>new Intl.DateTimeFormat(undefined,{timeZone:'UTC',...options}).format(new Date(day+'T12:00:00Z'));
 function calendarTime(task,day){
  if(!task.timeSlot)return 'Date only';
@@ -237,24 +238,44 @@ function calendarTime(task,day){
 function renderCalendar(){
  if(calendarTab&&!activeTabs().some(t=>t.id===calendarTab))calendarTab='';
  const active=document.activeElement,focusDay=active?.dataset.calendarDay,focusTask=active?.dataset.calendarTask;
- $('#calendar-month').textContent=calendarDateLabel(calendarMonth,{month:'long',year:'numeric'});
+ const isWeek=calendarMode==='week',weekDays=PlannetCalendar.week(calendarDay);
+ $('#calendar-month').textContent=isWeek?`${calendarDateLabel(weekDays[0],{month:'short',day:'numeric',year:'numeric'})} – ${calendarDateLabel(weekDays[6],{month:'short',day:'numeric',year:'numeric'})}`:calendarDateLabel(calendarMonth,{month:'long',year:'numeric'});
+ $('#calendar-grid').hidden=isWeek;$('.calendar-weekdays').hidden=isWeek;$('#calendar-week').hidden=!isWeek;for(const mode of ['month','week'])$('#calendar-mode-'+mode).setAttribute('aria-pressed',String(calendarMode===mode));for(const [id,label] of [['calendar-prev','Previous'],['calendar-next','Next']])$('#'+id).setAttribute('aria-label',label+(isWeek?' week':' month'));
  $('#calendar-tab-filter').innerHTML='<option value="">All tabs</option>'+options(activeTabs(),calendarTab);$('#calendar-tab-filter').value=calendarTab;
  const candidates=activeTasks().filter(t=>(!calendarTab||t.tabId===calendarTab)&&matches(t));
  const days=PlannetCalendar.grid(calendarMonth),buckets=PlannetCalendar.bucket(candidates,days);
  const inMonth=candidates.filter(t=>{const r=PlannetCalendar.range(t);return r&&r.start<PlannetCalendar.month(calendarMonth,1)&&r.end>=calendarMonth;});
  $('#result-count').textContent=`${inMonth.length} dated task${inMonth.length===1?'':'s'} this month`;
  $('#calendar-grid').innerHTML=days.map(day=>{const tasks=PlannetPin.sorted(buckets.get(day)),isToday=day===today();return `<button type="button" class="calendar-day ${day.slice(0,7)!==calendarMonth.slice(0,7)?'outside-month':''} ${isToday?'is-today':''} ${day===calendarDay?'selected':''}" data-calendar-day="${day}" aria-pressed="${day===calendarDay}" ${isToday?'aria-current="date"':''} aria-label="${esc(calendarDateLabel(day,{weekday:'long',month:'long',day:'numeric',year:'numeric'}))}, ${tasks.length} task${tasks.length===1?'':'s'}"><span class="calendar-day-number">${Number(day.slice(-2))}</span><span class="calendar-previews" aria-hidden="true">${tasks.slice(0,2).map(t=>`<span class="calendar-preview ${t.done?'is-complete':''}"><i style="background:${esc(data.tabs.find(tab=>tab.id===t.tabId)?.color||'#6751c5')}"></i><span>${esc(calendarTime(t,day))} · ${esc(t.title)}</span></span>`).join('')}${tasks.length>2?`<span class="calendar-more">+${tasks.length-2} more</span>`:''}</span>${tasks.length?`<span class="calendar-mobile-count" aria-hidden="true">${tasks.length}</span>`:''}</button>`;}).join('');
- const tasks=candidates.filter(t=>PlannetCalendar.onDay(t,calendarDay)).sort((a,b)=>PlannetPin.compare(a,b)||PlannetCalendar.compare(a,b));
+ if(isWeek){renderCalendarWeek(candidates);const count=candidates.filter(t=>{const r=PlannetCalendar.range(t);return r&&r.start<=weekDays[6]&&r.end>=weekDays[0];}).length;$('#result-count').textContent=`${count} dated task${count===1?'':'s'} this week`;}
+ const tasks=candidates.filter(t=>PlannetCalendar.onDay(t,calendarDay)).sort((a,b)=>(isWeek?0:PlannetPin.compare(a,b))||PlannetCalendar.compare(a,b));
  $('#calendar-day-title').textContent=calendarDateLabel(calendarDay,{weekday:'long',month:'long',day:'numeric',year:'numeric'});
  $('#calendar-agenda').innerHTML=tasks.length?tasks.map(t=>{const tab=data.tabs.find(x=>x.id===t.tabId),category=data.categories.find(x=>x.id===t.categoryId);return `<article class="calendar-entry ${t.done?'is-complete':''}"><input type="checkbox" data-calendar-task="${esc(t.id)}" ${t.done?'checked':''} aria-label="Complete ${esc(t.title)}"><button type="button" data-calendar-edit="${esc(t.id)}"><span class="calendar-entry-title">${esc(t.title)}</span><span class="calendar-entry-meta"><i style="background:${esc(tab?.color||'#6751c5')}"></i>${esc(tab?.name)} · ${esc(category?.name)}${t.parentId?' · Subtask':''}</span><span class="calendar-entry-time">${t.timeSlot?esc(PlannetTimeSlot.label(t.timeSlot,t.deadline)):'Date only'}${t.repeat?' · '+esc(PlannetRepeat.label(t)):''}</span></button><div class="calendar-progress">${taskPinButton(t)}${taskProgressControl(t)}</div></article>`;}).join(''):'<p class="calendar-empty">No tasks for this day match your filters.</p>';
  $('#calendar-note').textContent='Dates and times follow each task’s saved time zone. Tasks without dates and timed-tab estimates stay in their tabs. Repeating tasks appear as each occurrence is created.';
  if(focusDay)document.querySelector(`[data-calendar-day="${focusDay}"]`)?.focus({preventScroll:true});
  if(focusTask)[...document.querySelectorAll('[data-calendar-task]')].find(e=>e.dataset.calendarTask===focusTask)?.focus({preventScroll:true});
 }
+function renderCalendarWeek(candidates){
+ const days=PlannetCalendar.week(calendarDay),previous=$('#calendar-week-scroll'),oldScroll=previous?.scrollTop;
+ const hourLabel=h=>`${h%12||12} ${h<12?'AM':'PM'}`;
+ const timeLabel=m=>`${Math.floor(m/60)%12||12}:${String(m%60).padStart(2,'0')} ${m<720?'AM':'PM'}`;
+ const events=new Map(days.map(day=>[day,PlannetCalendar.dayEvents(candidates,day)]));
+ $('#calendar-week').innerHTML=`<div class="week-head"><span class="week-axis-heading">Time</span>${days.map(day=>`<button type="button" data-week-day="${day}" class="${day===calendarDay?'selected':''} ${day===today()?'is-today':''}" aria-pressed="${day===calendarDay}" aria-label="${esc(calendarDateLabel(day,{weekday:'long',month:'long',day:'numeric'}))}"><span>${esc(calendarDateLabel(day,{weekday:'short'}))}</span><strong>${Number(day.slice(-2))}</strong></button>`).join('')}</div><div class="week-allday"><span class="week-axis-heading">Date only</span>${days.map(day=>{const tasks=candidates.filter(t=>!t.timeSlot&&t.deadline===day).sort(PlannetCalendar.compare);return `<div class="week-all-day-cell ${day===calendarDay?'selected-day':''}">${tasks.map(t=>`<button type="button" class="week-date-task ${t.done?'is-complete':''}" data-week-edit="${esc(t.id)}" title="${esc(t.title)}">${esc(t.title)}</button>`).join('')||'<span class="week-none">—</span>'}</div>`;}).join('')}</div><div id="calendar-week-scroll" class="week-scroll"><div class="week-time-grid"><div class="week-axis">${Array.from({length:24},(_,h)=>`<span style="top:${h*48}px">${hourLabel(h)}</span>`).join('')}</div>${days.map(day=>`<div class="week-day ${day===calendarDay?'selected-day':''}" aria-label="${esc(calendarDateLabel(day,{weekday:'long',month:'long',day:'numeric'}))}">${Array.from({length:24},(_,h)=>`<button type="button" class="week-hour" style="top:${h*48}px" data-week-add="${day}" data-hour="${h}" aria-label="Add task ${day} at ${hourLabel(h)}"></button>`).join('')}${events.get(day).map(event=>{const t=event.task,zone=t.timeSlot.zone.split('/').pop().replaceAll('_',' ');return `<button type="button" class="week-event ${t.done?'is-complete':''}" data-week-edit="${esc(t.id)}" style="top:${event.start*.8}px;height:${(event.displayEnd-event.start)*.8}px;left:calc(${event.lane/event.lanes*100}% + 2px);width:calc(${100/event.lanes}% - 4px);--event-color:${esc(data.tabs.find(tab=>tab.id===t.tabId)?.color||'#6751c5')}" title="${esc(t.title+' · '+PlannetTimeSlot.label(t.timeSlot,t.deadline))}" aria-label="Edit ${esc(t.title)}, ${esc(PlannetTimeSlot.label(t.timeSlot,t.deadline))}"><strong>${esc(t.title)}</strong><span>${timeLabel(event.start)}${event.end===null?' · No end time':event.end===1440?' → midnight':' – '+timeLabel(event.end)}${t.timeSlot.zone!==selectedZone?' · '+esc(zone):''}</span></button>`;}).join('')}</div>`).join('')}</div></div><p class="week-hint">Click a task to edit, or an empty hour to add one. Start-only tasks use a short marker; it does not set a duration. On phones, choose a day above to see its timeline.</p>`;
+ const scroll=$('#calendar-week-scroll');$('#calendar-week').style.setProperty('--week-gutter',`${Math.max(0,scroll.offsetWidth-scroll.clientWidth-2)}px`);
+ if(oldScroll!==undefined)scroll.scrollTop=oldScroll;
+ else {const selected=events.get(calendarDay);scroll.scrollTop=Math.max(0,((selected[0]?.start??480)-60)*.8);}
+}
+$('#calendar-week').onclick=e=>{
+ const edit=e.target.closest('[data-week-edit]');if(edit)return openTask(edit.dataset.weekEdit);
+ const day=e.target.closest('[data-week-day]');if(day)return selectCalendarDay(day.dataset.weekDay);
+ const slot=e.target.closest('[data-week-add]');if(slot){selectCalendarDay(slot.dataset.weekAdd);addCalendarTask();if($('#task-dialog').open){$('#task-start-time').value=calendarDay+'T'+String(slot.dataset.hour).padStart(2,'0')+':00';updateTimeFields();}}
+};
+for(const mode of ['month','week'])$('#calendar-mode-'+mode).onclick=()=>{calendarMode=mode;try{localStorage.setItem('plannet-calendar-mode',mode);}catch{}render();};
+
 function selectCalendarDay(day){calendarDay=day;calendarMonth=PlannetCalendar.month(day);render();}
 function addCalendarTask(){openTask();if(!$('#task-dialog').open)return;$('#task-start-time').value=calendarDay+'T09:00';$('#task-end-time').value='';$('#repeat-first-date').value=calendarDay;updateTimeFields();}
-$('#calendar-prev').onclick=()=>selectCalendarDay(PlannetCalendar.month(calendarMonth,-1));
-$('#calendar-next').onclick=()=>selectCalendarDay(PlannetCalendar.month(calendarMonth,1));
+$('#calendar-prev').onclick=()=>selectCalendarDay(calendarMode==='week'?PlannetCalendar.shift(calendarDay,-7):PlannetCalendar.month(calendarMonth,-1));
+$('#calendar-next').onclick=()=>selectCalendarDay(calendarMode==='week'?PlannetCalendar.shift(calendarDay,7):PlannetCalendar.month(calendarMonth,1));
 $('#calendar-today').onclick=()=>selectCalendarDay(today());
 $('#calendar-tab-filter').onchange=e=>{calendarTab=e.target.value;render();};
 $('#calendar-add').onclick=addCalendarTask;
