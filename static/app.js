@@ -150,7 +150,7 @@ $('#task-form').onsubmit=async e=>{
  e.preventDefault();const addSubtask=e.submitter?.id==='task-add-subtask';const title=$('#task-title').value.trim();if(!title)return notify('Give your task a description.');
  const task={...(editingTask?byId(editingTask):{}),id:editingTask||uid(),title,pinned:$('#task-pinned').checked,tabId:$('#task-tab').value,categoryId:$('#task-category').value,parentId:$('#task-parent').value||null,deadline:$('#task-date').value,hours:$('#task-hours').value===''&&$('#task-minutes').value===''?null:(Number($('#task-hours').value)*60+Number($('#task-minutes').value))/60,progress:$('#task-progress').value,notes:$('#task-notes').value.trim(),done:editingTask?byId(editingTask).done:false};
  try{const start=$('#task-start-time').value,end=$('#task-end-time').value;if(start||end){if(!start)throw Error('Choose a Start before adding an End.');task.deadline=(end||start).slice(0,10);task.timeSlot=PlannetTimeSlot.validate({startDate:start.slice(0,10),start:start.slice(11),end:end.slice(11),zone:$('#task-time-zone').dataset.zone},task.deadline);task.hours=end?PlannetTimeSlot.minutes(task.timeSlot,task.deadline)/60:null;}else{task.timeSlot=null;}
- task.repeat=readRepeatForm();if(task.repeat){if(!task.timeSlot)task.deadline=$('#repeat-first-date').value;const prior=task.deadline;task.deadline=PlannetRepeat.align(task.deadline,task.repeat);if(task.timeSlot?.startDate){const delta=(Date.parse(task.deadline)-Date.parse(prior))/86400000;const d=new Date(task.timeSlot.startDate+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+delta);task.timeSlot.startDate=d.toISOString().slice(0,10);}}}catch(error){return notify(error.message);}
+ task.repeat=readRepeatForm();if(task.repeat){if(!task.timeSlot)task.deadline=$('#task-date').value;const prior=task.deadline;task.deadline=PlannetRepeat.align(task.deadline,task.repeat);if(task.timeSlot?.startDate){const delta=(Date.parse(task.deadline)-Date.parse(prior))/86400000;const d=new Date(task.timeSlot.startDate+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+delta);task.timeSlot.startDate=d.toISOString().slice(0,10);}}}catch(error){return notify(error.message);}
  if(!task.categoryId)return notify('Choose a category first.');
  const ids=editingTask?descendants(editingTask):new Set();const ok=await commit(d=>{if(editingTask){d.tasks=d.tasks.map(t=>t.id===task.id?task:ids.has(t.id)?{...t,tabId:task.tabId,categoryId:task.categoryId}:t);}else {d.tasks.push(task);const tab=d.tabs.find(t=>t.id===task.tabId);if(tab?.timed&&tab.schedule&&!tab.schedule.taskIds.includes(task.id))tab.schedule.taskIds.push(task.id);}});
  if(ok){$('#task-dialog').close();if(task.parentId)collapsed.delete(task.parentId);collapsed.delete(task.categoryId);render();notify(editingTask?'Task updated.':'A new plan, ready when you are.');if(addSubtask)openTask(null,task.id);}
@@ -208,13 +208,27 @@ planRows.addEventListener('pointercancel',clearDrag);
 planRows.addEventListener('keydown',async e=>{const handle=e.target.closest('[data-drag-id]');if(!handle)return;if(e.key==='Escape'){clearDrag();return;}if(!['ArrowUp','ArrowDown'].includes(e.key))return;e.preventDefault();const id=handle.dataset.dragId,ids=currentPlan().taskIds,i=ids.indexOf(id),j=i+(e.key==='ArrowUp'?-1:1);if(j<0||j>=ids.length)return;await changePlan(p=>p.taskIds=reordered(p.taskIds,id,ids[j],j>i));[...planRows.querySelectorAll('[data-drag-id]')].find(h=>h.dataset.dragId===id)?.focus();});
 
 
-function updateTimeFields(){const start=$('#task-start-time').value,end=$('#task-end-time').value,on=!!(start||end);$('#task-start-time').required=!!end;$('#task-end-time').required=false;$('#estimated-duration').hidden=on;$('#task-hours').disabled=on;$('#task-minutes').disabled=on;$('#task-time-zone').textContent=`Time zone: ${$('#task-time-zone').dataset.zone||selectedZone}. End is optional. Leave both fields blank for an unscheduled task.`;$('#repeat-date-label').hidden=on;$('#repeat-first-date').required=!!$('#task-repeat').value&&!on;
- const oldDate=$('#task-date').value;$('#schedule-summary').textContent=!on&&oldDate&&!$('#task-repeat').value?`Existing date-only task: ${oldDate}. Set Start and End to replace it, or Clear schedule to remove it.`:'';
+function updateTimeFields(){
+ const start=$('#task-start-time').value,end=$('#task-end-time').value,on=$('#task-use-times').checked||!!(start||end),repeat=!!$('#task-repeat').value;
+ $('#task-use-times').checked=on;$('#task-date-label').hidden=on;$('.schedule-fields').hidden=!on;$('#task-date').required=repeat&&!on;
+ $('#task-date-caption').textContent=repeat?'First occurrence date':'Date (optional)';
+ $('#task-start-time').disabled=!on;$('#task-end-time').disabled=!on;$('#task-start-time').required=on;$('#task-end-time').required=false;
+ $('#estimated-duration').hidden=on;$('#task-hours').disabled=on;$('#task-minutes').disabled=on;
+ $('#task-time-zone').hidden=!on;$('#task-time-zone').textContent=`Time zone: ${$('#task-time-zone').dataset.zone||selectedZone}. End is optional.`;
+ $('#repeat-date-label').hidden=true;$('#repeat-first-date').required=false;
+ $('#schedule-summary').textContent='';
  if(start&&!end)$('#schedule-summary').textContent='Start set · no end time or duration. This task will not become overdue from its start time alone.';
- if(start&&end){try{const slot=PlannetTimeSlot.validate({startDate:start.slice(0,10),start:start.slice(11),end:end.slice(11),zone:$('#task-time-zone').dataset.zone||selectedZone},end.slice(0,10));const minutes=PlannetTimeSlot.minutes(slot,end.slice(0,10));$('#schedule-summary').textContent=`Duration: ${durationLabel(minutes)} · calculated from Start and End`;}catch{$('#schedule-summary').textContent='End must be later than Start.';}}}
-for(const id of ['task-start-time','task-end-time'])$('#'+id).oninput=()=>{if(!$('#task-start-time').value&&!$('#task-end-time').value)$('#task-date').value='';updateTimeFields();};
-$('#clear-schedule').onclick=()=>{$('#task-start-time').value='';$('#task-end-time').value='';$('#task-date').value='';updateTimeFields();};
-function updateRepeatFields(){const enabled=!!$('#task-repeat').value;$('#repeat-details').hidden=!enabled;$('#repeat-weekday-label').hidden=!enabled||$('#task-repeat').value!=='week'||$('#repeat-mode').value!=='fixed';if(enabled&&!$('#repeat-first-date').value)$('#repeat-first-date').value=today();updateTimeFields();}
+ if(start&&end){try{const slot=PlannetTimeSlot.validate({startDate:start.slice(0,10),start:start.slice(11),end:end.slice(11),zone:$('#task-time-zone').dataset.zone||selectedZone},end.slice(0,10));$('#schedule-summary').textContent=`Duration: ${durationLabel(PlannetTimeSlot.minutes(slot,end.slice(0,10)))} · calculated from Start and End`;}catch{$('#schedule-summary').textContent='End must be later than Start.';}}
+}
+$('#task-use-times').onchange=()=>{
+ if($('#task-use-times').checked){$('#task-start-time').value=($('#task-date').value||today())+'T09:00';$('#task-end-time').value='';}
+ else {const start=$('#task-start-time').value,end=$('#task-end-time').value;if(start&&end){const minutes=(Date.parse(end+'Z')-Date.parse(start+'Z'))/60000;if(minutes>0){$('#task-hours').value=Math.floor(minutes/60);$('#task-minutes').value=minutes%60;}}$('#task-date').value=start?start.slice(0,10):$('#task-date').value;$('#task-start-time').value='';$('#task-end-time').value='';}
+ updateTimeFields();
+};
+for(const id of ['task-start-time','task-end-time'])$('#'+id).oninput=updateTimeFields;
+$('#task-date').oninput=updateTimeFields;
+$('#clear-schedule').onclick=()=>{$('#task-use-times').checked=false;$('#task-start-time').value='';$('#task-end-time').value='';$('#task-date').value='';updateTimeFields();};
+function updateRepeatFields(){const enabled=!!$('#task-repeat').value;$('#repeat-details').hidden=!enabled;$('#repeat-weekday-label').hidden=!enabled||$('#task-repeat').value!=='week'||$('#repeat-mode').value!=='fixed';if(enabled&&!$('#task-date').value&&!$('#task-start-time').value)$('#task-date').value=today();updateTimeFields();}
 function setupRepeatForm(t){const r=t?.repeat;$('#task-repeat').value=r?.unit||'';$('#repeat-interval').value=r?.interval||1;$('#repeat-mode').value=r?.mode||'fixed';$('#repeat-weekday').value=r?.weekday??new Date((t?.deadline||today())+'T12:00:00Z').getUTCDay();$('#repeat-paused').checked=!!r?.paused;$('#repeat-skip').hidden=!r||!!t?.done;$('#repeat-next').hidden=!t?.nextOccurrenceId||!byId(t.nextOccurrenceId);$('#repeat-history-note').hidden=!t?.nextOccurrenceId;updateRepeatFields();}
 function readRepeatForm(){if(!$('#task-repeat').value)return null;const old=editingTask?byId(editingTask):null;return PlannetRepeat.validate({...((old?.deadline===$('#task-date').value&&old?.repeat?.unit===$('#task-repeat').value&&old?.repeat?.anchorDate)?{anchorDate:old.repeat.anchorDate}:{}),unit:$('#task-repeat').value,interval:Number($('#repeat-interval').value),mode:$('#repeat-mode').value,weekday:Number($('#repeat-weekday').value),paused:$('#repeat-paused').checked});}
 for(const id of ['task-repeat','repeat-mode'])$('#'+id).onchange=updateRepeatFields;
@@ -273,7 +287,7 @@ $('#calendar-week').onclick=e=>{
 for(const mode of ['month','week'])$('#calendar-mode-'+mode).onclick=()=>{calendarMode=mode;try{localStorage.setItem('plannet-calendar-mode',mode);}catch{}render();};
 
 function selectCalendarDay(day){calendarDay=day;calendarMonth=PlannetCalendar.month(day);render();}
-function addCalendarTask(){openTask();if(!$('#task-dialog').open)return;$('#task-start-time').value=calendarDay+'T09:00';$('#task-end-time').value='';$('#repeat-first-date').value=calendarDay;updateTimeFields();}
+function addCalendarTask(){openTask();if(!$('#task-dialog').open)return;$('#task-date').value=calendarDay;$('#task-start-time').value='';$('#task-end-time').value='';$('#task-use-times').checked=false;updateTimeFields();}
 $('#calendar-prev').onclick=()=>selectCalendarDay(calendarMode==='week'?PlannetCalendar.shift(calendarDay,-7):PlannetCalendar.month(calendarMonth,-1));
 $('#calendar-next').onclick=()=>selectCalendarDay(calendarMode==='week'?PlannetCalendar.shift(calendarDay,7):PlannetCalendar.month(calendarMonth,1));
 $('#calendar-today').onclick=()=>selectCalendarDay(today());
