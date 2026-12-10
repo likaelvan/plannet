@@ -84,3 +84,19 @@ globalThis.PlannetPin={
  compare(a,b){return Number(b.pinned===true)-Number(a.pinned===true);},
  sorted(items){return [...items].sort(this.compare);}
 };
+
+globalThis.PlannetTaskEdit={
+ save(data,task,contextTabId=null){
+  const previous=data.tasks.find(t=>t.id===task.id);
+  if(!previous){data.tasks.push(task);const tab=data.tabs.find(t=>t.id===task.tabId);if(tab?.timed&&tab.schedule&&!tab.schedule.taskIds.includes(task.id))tab.schedule.taskIds.push(task.id);return;}
+  const moved=new Set([task.id]);let size;
+  do{size=moved.size;for(const t of data.tasks)if(moved.has(t.parentId))moved.add(t.id);}while(size!==moved.size);
+  data.tasks=data.tasks.map(t=>t.id===task.id?task:moved.has(t.id)?{...t,tabId:task.tabId,categoryId:task.categoryId}:t);
+  if(previous.tabId===task.tabId)return;
+  // A tab move also removes the task tree from its old timeline and the timeline being edited.
+  // Other schedules that explicitly include the task remain intact.
+  for(const tab of data.tabs)if(tab.id!==task.tabId&&(tab.id===previous.tabId||tab.id===contextTabId)&&tab.schedule)tab.schedule.taskIds=tab.schedule.taskIds.filter(id=>!moved.has(id));
+  const destination=data.tabs.find(t=>t.id===task.tabId);
+  if(destination?.timed&&destination.schedule)for(const id of moved)if(!destination.schedule.taskIds.includes(id))destination.schedule.taskIds.push(id);
+ }
+};
