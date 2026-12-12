@@ -142,3 +142,7 @@ For Start/End date-time ranges, run `supabase/migrations/202612010005_task_date_
 ### Calendar and optional End
 
 The Calendar view needs no database changes. To save a Start without an End, run `supabase/migrations/202612010006_optional_task_end.sql` in the Supabase SQL Editor before using the new build. It updates validation without changing task data and ensures the validation trigger exists. It is safe to rerun. Then merge the app changes into main, wait for the Cloudflare Pages production build, and close/reopen all Plannet windows to load the new cached version.
+
+### Flexible scheduling and calendar moves
+
+For an existing account database with migration 006, run [007](../supabase/migrations/202612120007_flexible_schedule.sql) in the Supabase SQL Editor before deploying this version. A fresh setup needs migrations 001 through 007 in order. The update changes schedule validation only. Older tasks need no conversion. It permits an end time without a start, multi-day date-only tasks, and multi-day tasks with just one time. Without 007 the cloud can reject these saves even when a local draft is visible.

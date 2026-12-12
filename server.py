@@ -64,13 +64,14 @@ def validate(data):
         if slot is not None:
             try:
                 if not isinstance(slot,dict) or not task['deadline'] or not isinstance(slot.get('zone'),str) or not 1<=len(slot['zone'])<=100: raise ValueError()
-                for k in (('start','end') if slot.get('end') not in (None,'') else ('start',)):
-                    if not isinstance(slot.get(k),str) or dt.time.fromisoformat(slot[k]).strftime('%H:%M')!=slot[k]: raise ValueError()
+                start=slot.get('start')
+                end=slot.get('end','')
+                if end is None: end=''
+                for t in (start,end):
+                    if not isinstance(t,str) or (t and dt.time.fromisoformat(t).strftime('%H:%M')!=t): raise ValueError()
                 start_date=slot.get('startDate',task['deadline'])
-                if dt.date.fromisoformat(start_date).isoformat()!=start_date: raise ValueError()
-                if slot.get('end') not in (None,''):
-                    if task['deadline']+'T'+slot['end']<=start_date+'T'+slot['start']: raise ValueError()
-                elif start_date!=task['deadline']: raise ValueError()
+                if dt.date.fromisoformat(start_date).isoformat()!=start_date or start_date>task['deadline']: raise ValueError()
+                if start_date==task['deadline'] and ((not start and not end) or (start and end and end<=start)): raise ValueError()
             except (ValueError,TypeError): raise ValueError('Invalid task time range.')
         repeat=task.get('repeat')
         if repeat is not None:

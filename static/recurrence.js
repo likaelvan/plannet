@@ -44,27 +44,52 @@ globalThis.PlannetTimer={
  }
 };
 
+// Dates use calendar arithmetic in the task's saved zone, independent of the device.
 globalThis.PlannetTimeSlot={
  validate(slot,date){
-  if(!slot||!date||!/^([01]\d|2[0-3]):[0-5]\d$/.test(slot.start)||(slot.end!=null&&slot.end!==''?(!/^([01]\d|2[0-3]):[0-5]\d$/.test(slot.end)||`${date}T${slot.end}`<=`${slot.startDate||date}T${slot.start}`):(slot.startDate||date)!==date)||typeof slot.zone!=='string'||!slot.zone||slot.zone.length>100)throw Error('Choose a date and an end time later than the start time.');
-  const dateOK=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;if(!dateOK(date)||(slot.startDate&&!dateOK(slot.startDate)))throw Error('Choose valid start and end dates.');new Intl.DateTimeFormat('en',{timeZone:slot.zone});return slot;
+  const validDate=d=>/^\d{4}-\d\d-\d\d$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
+  const validTime=t=>typeof t==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(t);
+  const first=slot?.startDate??date;
+  if(!slot||!validDate(date)||!validDate(first)||first>date)throw Error('Choose an end date on or after the first date.');
+  if((slot.start!==''&&!validTime(slot.start))||(slot.end!=null&&slot.end!==''&&!validTime(slot.end))||
+     (!slot.start&&!slot.end&&first===date)||typeof slot.zone!=='string'||!slot.zone||slot.zone.length>100)throw Error('Check the schedule dates and times.');
+  if(slot.start&&slot.end&&first===date&&slot.end<=slot.start)throw Error('End must be later than start. Choose a later end date for an overnight task.');
+  new Intl.DateTimeFormat('en',{timeZone:slot.zone});
+  return slot;
  },
- minutes(slot,date){if(!slot.end)return null;const m=s=>Number(s.slice(0,2))*60+Number(s.slice(3));return (slot.startDate&&date?(Date.parse(date)-Date.parse(slot.startDate))/60000:0)+m(slot.end)-m(slot.start);},
+ minutes(slot,date){
+  if(!slot.start||!slot.end)return null;
+  const m=s=>Number(s.slice(0,2))*60+Number(s.slice(3));
+  return (slot.startDate&&date?(Date.parse(date)-Date.parse(slot.startDate))/60000:0)+m(slot.end)-m(slot.start);
+ },
+ fromFields({date,start,endDate,end,minutes,zone}){
+  const deadline=endDate||date;
+  if((start||end)&&!deadline)throw Error('Choose a date for this time.');
+  if(minutes!=null&&(!Number.isInteger(minutes)||minutes<0||minutes>6000000))throw Error('Enter a duration of up to 100,000 hours.');
+  const startDate=date||deadline;
+  const timeSlot=start||end||startDate!==deadline?this.validate({startDate,start,end,zone},deadline):null;
+  const total=(timeSlot&&this.minutes(timeSlot,deadline))??minutes;
+  if(total>6000000)throw Error('Choose a shorter time range.');
+  return {deadline,timeSlot,hours:total==null?null:total/60};
+ },
  kind(task,now=new Date()){
   const parts=new Intl.DateTimeFormat('en-CA',{timeZone:task.timeSlot.zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(now);const v=k=>parts.find(p=>p.type===k).value;
   const date=`${v('year')}-${v('month')}-${v('day')}`,time=`${v('hour')}:${v('minute')}`;
-  if(!task.timeSlot.end)return task.deadline===date?'today':task.deadline<date?'started':'upcoming';
-  return task.deadline<date||(task.deadline===date&&time>=task.timeSlot.end)?'overdue':date>=(task.timeSlot.startDate||task.deadline)&&date<=task.deadline?'today':'upcoming';
+  const slot=task.timeSlot,first=slot.startDate||task.deadline;
+  if(!slot.end&&first===task.deadline)return task.deadline===date?'today':task.deadline<date?'started':'upcoming';
+  return task.deadline<date||(task.deadline===date&&slot.end&&time>=slot.end)?'overdue':date>=first?'today':'upcoming';
  },
+
  display(slot,endDate,referenceDate=new Date().toISOString().slice(0,10)){
   const startDate=slot.startDate||endDate;
   const includeYear=startDate.slice(0,4)!==referenceDate.slice(0,4)||endDate.slice(0,4)!==referenceDate.slice(0,4);
   const date=d=>new Intl.DateTimeFormat('en-US',{timeZone:'UTC',month:'short',day:'numeric',...(includeYear?{year:'numeric'}:{})}).format(new Date(d+'T12:00:00Z'));
   const time=s=>{const h=Number(s.slice(0,2));return `${h%12||12}:${s.slice(3)} ${h<12?'AM':'PM'}`;};
   const zone=slot.zone.split('/').pop().replaceAll('_',' ');
+  if(startDate!==endDate)return {lines:[date(startDate)+(slot.start?' · '+time(slot.start):''),'→ '+date(endDate)+(slot.end?' · '+time(slot.end):'')],zone};
+  if(!slot.start)return {lines:[date(endDate),'Due by '+time(slot.end)],zone};
   if(!slot.end)return {lines:[date(startDate),`${time(slot.start)} · No end time`],zone};
-  if(startDate===endDate)return {lines:[date(startDate),`${time(slot.start)} – ${time(slot.end)}`],zone};
-  return {lines:[`${date(startDate)} · ${time(slot.start)}`,`→ ${date(endDate)} · ${time(slot.end)}`],zone};
+  return {lines:[date(startDate),`${time(slot.start)} – ${time(slot.end)}`],zone};
  },
  label(slot,endDate){const display=this.display(slot,endDate||slot.startDate);return [...display.lines,display.zone].join(' · ');}
 };

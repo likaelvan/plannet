@@ -144,3 +144,44 @@ body{background:var(--paper);color:var(--ink)}.topbar,.workspace,.stat,dialog,.a
 @media(max-width:700px){.calendar-toolbar h2{font-size:15px}.calendar-view-switch{margin-left:auto}.week-head{grid-template-columns:repeat(7,minmax(0,1fr))}.week-head .week-axis-heading{display:none}.week-head>button{padding:8px 0;font-size:10px}.week-head strong{font-size:14px}.week-allday,.week-time-grid{grid-template-columns:44px minmax(0,1fr)}.week-day:not(.selected-day),.week-all-day-cell:not(.selected-day){display:none}.week-scroll{height:420px}.week-event strong{font-size:12px}.week-event>span{font-size:11px}}
 
 .week-head,.week-allday{padding-right:var(--week-gutter,15px)}.week-event{min-height:24px}@media(max-width:700px){.week-head{padding-right:0}}
+
+/* Shared task editor and calendar interactions */
+.task-schedule{min-width:0;border:1px solid var(--line);border-radius:12px;padding:10px 14px 12px;margin:0 0 16px}
+.task-schedule legend{padding:0 4px;font-size:14px;font-weight:600}
+.task-schedule .form-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
+.task-schedule .form-grid>label{font-size:12px;gap:5px;min-width:0;margin:0}
+.task-schedule input{height:42px;max-width:100%;min-width:0}
+.schedule-tools{display:flex;align-items:center;justify-content:space-between;gap:6px;color:var(--muted);font-size:12px;min-height:26px;margin-bottom:6px}
+.schedule-tools button{color:var(--primary);padding:4px}
+.task-schedule #estimated-duration{margin:12px 0 0}
+.task-schedule .duration-input legend{padding:0;margin:0 0 6px;font-size:13px}
+.task-schedule #schedule-summary{margin:8px 0 0;font-size:12px;color:var(--muted);line-height:1.45}
+#task-form .task-schedule #schedule-summary.invalid{color:var(--bad-ink)}
+#reschedule-dialog{width:min(440px,calc(100vw - 28px))}
+#reschedule-dialog h2{margin:0;font-size:20px}
+#reschedule-name{overflow-wrap:anywhere;max-height:6em;overflow:auto;font-weight:600}
+#reschedule-dialog dl{display:grid;grid-template-columns:auto 1fr;gap:12px;background:var(--surface);padding:14px;border-radius:10px;font-size:14px;line-height:1.5}
+#reschedule-dialog dt{color:var(--muted)}
+#reschedule-dialog dd{margin:0;overflow-wrap:anywhere}
+#reschedule-after{color:var(--primary);font-weight:600}
+[data-calendar-drag]{touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.calendar-preview[data-calendar-drag]{border-radius:4px;padding:3px 2px}
+.calendar-preview[data-calendar-drag]:hover{background:var(--soft);color:var(--primary)}
+.calendar-moving{opacity:.45;cursor:grabbing}
+.calendar-drop{outline:2px dashed var(--primary);outline-offset:-2px;background:var(--soft)}
+.week-day.calendar-drop:after{position:absolute;content:'';pointer-events:none;top:var(--drop-y);left:0;right:0;border-top:3px solid var(--primary);z-index:6}
+.calendar-floating{position:fixed;pointer-events:none;max-width:min(330px,90vw);z-index:1000;padding:9px 12px;border-radius:9px;color:var(--on-primary);background:var(--primary);font-size:13px;line-height:1.5;box-shadow:0 4px 20px #15163033}
+.week-resize{position:absolute;bottom:0;right:0;width:100%;height:10px;cursor:ns-resize;touch-action:none}
+.week-resize:after{content:'';display:block;position:absolute;bottom:2px;right:calc(50% - 10px);width:20px;height:3px;background:var(--primary);border-radius:3px;opacity:.65}
+.week-event.estimate{border-bottom:1px dashed var(--primary)}
+.agenda-move{float:right;font-size:20px;line-height:32px;width:32px;text-align:center;color:var(--muted)}
+@media(max-width:700px){
+ #task-dialog{padding:16px}
+ .task-schedule{padding:8px 10px 10px}
+ .task-schedule .form-grid{column-gap:8px}
+ #task-dialog .task-schedule input:not([type=checkbox]){padding:5px;font-size:16px}
+ .week-resize{width:52px;height:18px}
+ .week-resize:after{bottom:5px;width:25px}
+ #reschedule-dialog .modal-foot{flex-wrap:wrap}
+}
+@media(max-width:370px){.task-schedule>.form-grid{grid-template-columns:1fr}}
