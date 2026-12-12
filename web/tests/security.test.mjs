@@ -53,5 +53,16 @@ test('database persists start-only tasks and rejects invalid end ranges',async()
  row=(await db.query('select public.load_planner() as plan')).rows[0].plan;assert.equal(row.data.tasks[0].timeSlot.end,'');assert.equal(row.data.tasks[0].pinned,true);
  row.data.tasks[0].timeSlot.end='13:00';await assert.rejects(db.query('select public.save_planner($1,$2)',[row.revision,JSON.stringify(row.data)]),/End must be later/);
  row.data.tasks[0].timeSlot.end='';row.data.tasks[0].timeSlot.start='';await assert.rejects(db.query('select public.save_planner($1,$2)',[row.revision,JSON.stringify(row.data)]),/Invalid task time/);
+ await db.exec('reset role');
+ const migration=await fs.readFile(new URL('../../supabase/migrations/202612120007_flexible_schedule.sql',import.meta.url),'utf8');
+ await db.exec(migration);await db.exec(migration);await db.exec('set role authenticated');
+ const slot=row.data.tasks[0].timeSlot;
+ const save=()=>db.query('select public.save_planner($1,$2)',[row.revision,JSON.stringify(row.data)]);
+ await assert.rejects(save(),/Invalid task time/);
+ slot.end='13:00';await save();row.revision++;
+ slot.startDate='2026-11-30';slot.end='';await save();row.revision++;
+ slot.start='23:30';await save();row.revision++;
+ slot.startDate='2026-12-02';await assert.rejects(save(),/End must be later/);
+ slot.startDate='2026-12-01';slot.end='03:00';await assert.rejects(save(),/End must be later/);
  }finally{await db.close();}
 });

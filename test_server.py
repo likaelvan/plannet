@@ -45,7 +45,14 @@ class PlannerTests(unittest.TestCase):
         self.assertEqual(server.write_state(d,0)['data']['tasks'][0]['timeSlot']['end'],'')
         task['timeSlot']['end']='13:00'
         with self.assertRaises(ValueError):server.validate(d)
-        task['timeSlot']['end']='';task['timeSlot']['startDate']='2026-11-30'
+        task['timeSlot']['end']='';task['timeSlot']['startDate']='2026-12-02'
+        with self.assertRaises(ValueError):server.validate(d)
+    def test_flexible_schedule(self):
+        d=server.seed();task=d['tasks'][0];task.update(deadline='2026-12-03',hours=1.5)
+        for first,start,end in [('2026-12-03','','12:00'),('2026-12-02','',''),('2026-12-01','20:00','')]:
+            task['timeSlot']=dict(startDate=first,start=start,end=end,zone='Asia/Manila')
+            self.assertEqual(server.validate(d),d)
+        task['timeSlot']['end']='24:01'
         with self.assertRaises(ValueError):server.validate(d)
     def test_archive_persistence(self):
         d=server.seed();d['tabs'][0]['archived']=True

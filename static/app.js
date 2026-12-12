@@ -120,7 +120,8 @@ function openTask(id=null,parentId=null,categoryId=null){
  const tabId=t?.tabId||parent?.tabId||data.categories.find(c=>c.id===categoryId)?.tabId||(activeTabs().some(x=>x.id===view)?view:activeTabs()[0].id);
  $('#task-form').reset();$('#task-pinned').checked=t?.pinned===true;$('#task-add-subtask').hidden=!t;$('#task-dialog-title').textContent=t?'Edit task':parent?'New subtask':'New task';$('#task-title').value=t?.title||'';
  $('#task-tab').innerHTML=options(activeTabs(),tabId);taskCategories(t?.categoryId||parent?.categoryId||categoryId);taskParents(t?.parentId||parentId||'');
- $('#task-date').value=t?.deadline||'';$('#task-hours').value=t?.hours==null?'':Math.floor(Math.round(t.hours*60)/60);$('#task-minutes').value=t?.hours==null?'':Math.round(t.hours*60)%60;$('#task-progress').value=t?.progress||'Not started';$('#task-notes').value=t?.notes||'';setupRepeatForm(t);$('#task-start-time').value=t?.timeSlot?`${t.timeSlot.startDate||t.deadline}T${t.timeSlot.start}`:'';$('#task-end-time').value=t?.timeSlot?.end?`${t.deadline}T${t.timeSlot.end}`:'';$('#repeat-first-date').value=t?.deadline||today();$('#task-time-zone').dataset.zone=t?.timeSlot?.zone||selectedZone;updateTimeFields();
+ loadSchedule(t);
+ $('#task-progress').value=t?.progress||'Not started';$('#task-notes').value=t?.notes||'';setupRepeatForm(t);
  $('#task-form-note').textContent=t&&descendants(t.id).size>1?'Moving this task also moves its subtasks to the selected tab and category.':'Subtasks have their own deadlines and completion status.';
  if(!$('#task-category').options.length){notify('Add a category in this tab first.');view=tabId;render();openCategory();return;}
  $('#task-dialog').showModal();$('#task-title').focus();
@@ -148,9 +149,23 @@ $('#task-list').onclick=async e=>{
 };
 $('#task-form').onsubmit=async e=>{
  e.preventDefault();const addSubtask=e.submitter?.id==='task-add-subtask';const title=$('#task-title').value.trim();if(!title)return notify('Give your task a description.');
- const task={...(editingTask?byId(editingTask):{}),id:editingTask||uid(),title,pinned:$('#task-pinned').checked,tabId:$('#task-tab').value,categoryId:$('#task-category').value,parentId:$('#task-parent').value||null,deadline:$('#task-date').value,hours:$('#task-hours').value===''&&$('#task-minutes').value===''?null:(Number($('#task-hours').value)*60+Number($('#task-minutes').value))/60,progress:$('#task-progress').value,notes:$('#task-notes').value.trim(),done:editingTask?byId(editingTask).done:false};
- try{const start=$('#task-start-time').value,end=$('#task-end-time').value;if(start||end){if(!start)throw Error('Choose a Start before adding an End.');task.deadline=(end||start).slice(0,10);task.timeSlot=PlannetTimeSlot.validate({startDate:start.slice(0,10),start:start.slice(11),end:end.slice(11),zone:$('#task-time-zone').dataset.zone},task.deadline);task.hours=end?PlannetTimeSlot.minutes(task.timeSlot,task.deadline)/60:null;}else{task.timeSlot=null;}
- task.repeat=readRepeatForm();if(task.repeat){if(!task.timeSlot)task.deadline=$('#task-date').value;const prior=task.deadline;task.deadline=PlannetRepeat.align(task.deadline,task.repeat);if(task.timeSlot?.startDate){const delta=(Date.parse(task.deadline)-Date.parse(prior))/86400000;const d=new Date(task.timeSlot.startDate+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+delta);task.timeSlot.startDate=d.toISOString().slice(0,10);}}}catch(error){return notify(error.message);}
+ const task={...(editingTask?byId(editingTask):{}),id:editingTask||uid(),title,pinned:$('#task-pinned').checked,tabId:$('#task-tab').value,categoryId:$('#task-category').value,parentId:$('#task-parent').value||null,progress:$('#task-progress').value,notes:$('#task-notes').value.trim(),done:editingTask?byId(editingTask).done:false};
+ try{
+  Object.assign(task,PlannetTimeSlot.fromFields(scheduleValues()));
+  task.repeat=readRepeatForm();
+  if(task.repeat){
+   const prior=task.deadline;
+   task.deadline=PlannetRepeat.align(prior,task.repeat);
+   if(task.timeSlot?.startDate){
+    const delta=(Date.parse(task.deadline)-Date.parse(prior))/86400000;
+    task.timeSlot.startDate=PlannetCalendar.shift(task.timeSlot.startDate,delta);
+   }
+  }
+ }catch(error){
+  const summary=$('#schedule-summary');
+  summary.classList.add('invalid');summary.textContent=error.message;
+  summary.scrollIntoView({block:'nearest'});return;
+ }
  if(!task.categoryId)return notify('Choose a category first.');
  const sourceView=view;const ok=await commit(d=>PlannetTaskEdit.save(d,task,sourceView));
  if(ok){$('#task-dialog').close();if(task.parentId)collapsed.delete(task.parentId);collapsed.delete(task.categoryId);render();notify(editingTask?'Task updated.':'A new plan, ready when you are.');if(addSubtask)openTask(null,task.id);}
@@ -169,7 +184,7 @@ function openPreferences(){$('#zone-input').value=selectedZone;$('#user-name').v
 $('#profile-button').onclick=openPreferences;
 $('#device-zone').onclick=()=>{$('#zone-input').value=Intl.DateTimeFormat().resolvedOptions().timeZone;$('#zone-error').textContent='';};
 $('#zone-form').onsubmit=e=>{e.preventDefault();const raw=$('#zone-input').value.trim();const normalized=raw.toLowerCase().replaceAll(' ','_');const aliases={philippines:'Asia/Manila',japan:'Asia/Tokyo',uk:'Europe/London'};let zone=aliases[normalized]||zones.find(z=>z.toLowerCase()===normalized)||zones.find(z=>z.toLowerCase().split('/').pop()===normalized);if(!zone){try{zone=new Intl.DateTimeFormat('en',{timeZone:raw}).resolvedOptions().timeZone;}catch{}}if(!zone){$('#zone-error').textContent='Choose a time zone from the suggestions, or enter a city such as Manila.';return;}selectedZone=zone;displayName=$('#user-name').value.trim();greetingLanguage=$('#greeting-language').value;try{localStorage.setItem('plannet-timezone',zone);localStorage.setItem('plannet-name',displayName);localStorage.setItem('plannet-language',greetingLanguage);}catch{}lastDay=today();render();$('#zone-dialog').close();notify('Profile preferences saved.');};
-let lastDay=today();updateClock();setInterval(()=>{updateClock();if(data&&!saving&&!dragState&&!document.activeElement?.matches('[data-task-progress]')&&!document.querySelector('dialog[open]')&&(today()!==lastDay||activeTabs().some(t=>t.schedule?.runtime)||activeTasks().some(t=>t.timeSlot))){lastDay=today();render();}},15000);
+let lastDay=today();updateClock();setInterval(()=>{updateClock();if(data&&!saving&&!dragState&&!calendarGestures.busy()&&!document.activeElement?.matches('[data-task-progress]')&&!document.querySelector('dialog[open]')&&(today()!==lastDay||activeTabs().some(t=>t.schedule?.runtime)||activeTasks().some(t=>t.timeSlot))){lastDay=today();render();}},15000);
 
 
 function durationLabel(minutes){const h=Math.floor(minutes/60),m=minutes%60;return [h?`${h}h`:'',m?`${m}m`:''].filter(Boolean).join(' ')||'0m';}
@@ -208,30 +223,87 @@ planRows.addEventListener('pointercancel',clearDrag);
 planRows.addEventListener('keydown',async e=>{const handle=e.target.closest('[data-drag-id]');if(!handle)return;if(e.key==='Escape'){clearDrag();return;}if(!['ArrowUp','ArrowDown'].includes(e.key))return;e.preventDefault();const id=handle.dataset.dragId,ids=currentPlan().taskIds,i=ids.indexOf(id),j=i+(e.key==='ArrowUp'?-1:1);if(j<0||j>=ids.length)return;await changePlan(p=>p.taskIds=reordered(p.taskIds,id,ids[j],j>i));[...planRows.querySelectorAll('[data-drag-id]')].find(h=>h.dataset.dragId===id)?.focus();});
 
 
-function updateTimeFields(){
- const start=$('#task-start-time').value,end=$('#task-end-time').value,on=$('#task-use-times').checked||!!(start||end),repeat=!!$('#task-repeat').value;
- $('#task-use-times').checked=on;$('#task-date-label').hidden=on;$('.schedule-fields').hidden=!on;$('#task-date').required=repeat&&!on;
- $('#task-date-caption').textContent=repeat?'First occurrence date':'Date (optional)';
- $('#task-start-time').disabled=!on;$('#task-end-time').disabled=!on;$('#task-start-time').required=on;$('#task-end-time').required=false;
- $('#estimated-duration').hidden=on;$('#task-hours').disabled=on;$('#task-minutes').disabled=on;
- $('#task-time-zone').hidden=!on;$('#task-time-zone').textContent=`Time zone: ${$('#task-time-zone').dataset.zone||selectedZone}. End is optional.`;
- $('#repeat-date-label').hidden=true;$('#repeat-first-date').required=false;
- $('#schedule-summary').textContent='';
- if(start&&!end)$('#schedule-summary').textContent='Start set · no end time or duration. This task will not become overdue from its start time alone.';
- if(start&&end){try{const slot=PlannetTimeSlot.validate({startDate:start.slice(0,10),start:start.slice(11),end:end.slice(11),zone:$('#task-time-zone').dataset.zone||selectedZone},end.slice(0,10));$('#schedule-summary').textContent=`Duration: ${durationLabel(PlannetTimeSlot.minutes(slot,end.slice(0,10)))} · calculated from Start and End`;}catch{$('#schedule-summary').textContent='End must be later than Start.';}}
+const scheduleInputs={
+ date:$('#task-date'),start:$('#task-start-time'),endDate:$('#task-end-date'),end:$('#task-end-time'),
+ hours:$('#task-hours'),minutes:$('#task-minutes')
+};
+function scheduleValues(){
+ const {date,start,endDate,end,hours,minutes}=scheduleInputs;
+ return {date:date.value,start:start.value,endDate:endDate.value,end:end.value,
+  minutes:hours.value===''&&minutes.value===''?null:Number(hours.value)*60+Number(minutes.value),
+  zone:$('#task-time-zone').dataset.zone||selectedZone};
 }
-$('#task-use-times').onchange=()=>{
- if($('#task-use-times').checked){$('#task-start-time').value=($('#task-date').value||today())+'T09:00';$('#task-end-time').value='';}
- else {const start=$('#task-start-time').value,end=$('#task-end-time').value;if(start&&end){const minutes=(Date.parse(end+'Z')-Date.parse(start+'Z'))/60000;if(minutes>0){$('#task-hours').value=Math.floor(minutes/60);$('#task-minutes').value=minutes%60;}}$('#task-date').value=start?start.slice(0,10):$('#task-date').value;$('#task-start-time').value='';$('#task-end-time').value='';}
+function setDuration(minutes){
+ scheduleInputs.hours.value=minutes==null?'':Math.floor(minutes/60);
+ scheduleInputs.minutes.value=minutes==null?'':minutes%60;
+}
+function loadSchedule(t){
+ const s=t?.timeSlot,date=s?.startDate||t?.deadline||'';
+ scheduleInputs.date.value=date;
+ scheduleInputs.start.value=s?.start||'';
+ scheduleInputs.endDate.value=t?.deadline&&t.deadline!==date?t.deadline:'';
+ scheduleInputs.end.value=s?.end||'';
+ setDuration(t?.hours==null?null:Math.round(t.hours*60));
+ $('#task-time-zone').dataset.zone=s?.zone||selectedZone;
+}
+function updateTimeFields(changed=''){
+ const fields=scheduleValues(),{date,start,endDate,end,minutes,zone}=fields;
+ const repeat=!!$('#task-repeat').value,summary=$('#schedule-summary');
+ const durationEdit=changed==='hours'||changed==='minutes';
+ $('#task-date-caption').textContent=repeat?'First date':'Date';
+ $('#task-time-zone').textContent=start||end?zone.split('/').pop().replaceAll('_',' '):'Optional';
+ $('#clear-schedule').hidden=!(date||start||endDate||end);
+ scheduleInputs.date.required=(repeat||!!start||!!end)&&!endDate;
+ scheduleInputs.endDate.min=date;
+ summary.classList.remove('invalid');
+ try{
+  if(durationEdit&&start&&end&&(date||endDate)&&minutes>0&&Number.isInteger(minutes)&&minutes<=6000000){
+   const first=date||endDate;
+   const finish=PlannetCalendar.offset(first,start,minutes);
+   scheduleInputs.date.value=first;
+   scheduleInputs.endDate.value=finish.day===first?'':finish.day;
+   scheduleInputs.end.value=finish.time;
+  }
+  const current=scheduleValues();
+  const task=PlannetTimeSlot.fromFields(current);
+  if(start&&end){
+   const total=Math.round(task.hours*60);
+   if(!durationEdit)setDuration(total);
+   summary.textContent=durationEdit&&!minutes?'Clear the end time to remove the duration.':'Changing duration updates the end time.';
+  }else if(start&&minutes>0&&PlannetCalendar.estimate(task)){
+   const finish=PlannetCalendar.estimate(task);
+   summary.textContent=`Estimated finish · ${calendarDateLabel(finish.day,{month:'short',day:'numeric'})} at ${formatClock(finish.time)}`;
+  }else if(end&&!start)summary.textContent='Due at the end time. Duration is an estimate.';
+  else if(start&&endDate&&date&&endDate!==date)summary.textContent='Due by the end of the last day. Duration is an estimate.';
+  else if(start)summary.textContent='Add a duration to see an estimated finish.';
+  else summary.textContent='Leave times blank for a date-only task.';
+  if(repeat&&$('#task-repeat').value==='week'&&['date','endDate'].includes(changed)&&task.deadline)
+   $('#repeat-weekday').value=new Date(task.deadline+'T12:00:00Z').getUTCDay();
+ }catch(error){summary.classList.add('invalid');summary.textContent=error.message;}
+}
+function formatClock(time){
+ const [h,m]=time.split(':');return `${Number(h)%12||12}:${m} ${Number(h)<12?'AM':'PM'}`;
+}
+for(const [name,input] of Object.entries(scheduleInputs)){
+ input.oninput=()=>updateTimeFields(name);
+}
+$('#estimated-duration').onfocusout=event=>{
+ if(!event.currentTarget.contains(event.relatedTarget)&&!scheduleValues().minutes&&scheduleInputs.start.value&&scheduleInputs.end.value)updateTimeFields();
+};
+$('#clear-schedule').onclick=()=>{
+ for(const name of ['date','start','endDate','end'])scheduleInputs[name].value='';
  updateTimeFields();
 };
-for(const id of ['task-start-time','task-end-time'])$('#'+id).oninput=updateTimeFields;
-$('#task-date').oninput=updateTimeFields;
-$('#clear-schedule').onclick=()=>{$('#task-use-times').checked=false;$('#task-start-time').value='';$('#task-end-time').value='';$('#task-date').value='';updateTimeFields();};
-function updateRepeatFields(){const enabled=!!$('#task-repeat').value;$('#repeat-details').hidden=!enabled;$('#repeat-weekday-label').hidden=!enabled||$('#task-repeat').value!=='week'||$('#repeat-mode').value!=='fixed';if(enabled&&!$('#task-date').value&&!$('#task-start-time').value)$('#task-date').value=today();updateTimeFields();}
+
+function updateRepeatFields(){const enabled=!!$('#task-repeat').value;$('#repeat-details').hidden=!enabled;$('#repeat-weekday-label').hidden=!enabled||$('#task-repeat').value!=='week'||$('#repeat-mode').value!=='fixed';if(enabled&&!$('#task-date').value&&!$('#task-end-date').value)$('#task-date').value=today();updateTimeFields();}
 function setupRepeatForm(t){const r=t?.repeat;$('#task-repeat').value=r?.unit||'';$('#repeat-interval').value=r?.interval||1;$('#repeat-mode').value=r?.mode||'fixed';$('#repeat-weekday').value=r?.weekday??new Date((t?.deadline||today())+'T12:00:00Z').getUTCDay();$('#repeat-paused').checked=!!r?.paused;$('#repeat-skip').hidden=!r||!!t?.done;$('#repeat-next').hidden=!t?.nextOccurrenceId||!byId(t.nextOccurrenceId);$('#repeat-history-note').hidden=!t?.nextOccurrenceId;updateRepeatFields();}
-function readRepeatForm(){if(!$('#task-repeat').value)return null;const old=editingTask?byId(editingTask):null;return PlannetRepeat.validate({...((old?.deadline===$('#task-date').value&&old?.repeat?.unit===$('#task-repeat').value&&old?.repeat?.anchorDate)?{anchorDate:old.repeat.anchorDate}:{}),unit:$('#task-repeat').value,interval:Number($('#repeat-interval').value),mode:$('#repeat-mode').value,weekday:Number($('#repeat-weekday').value),paused:$('#repeat-paused').checked});}
-for(const id of ['task-repeat','repeat-mode'])$('#'+id).onchange=updateRepeatFields;
+function readRepeatForm(){if(!$('#task-repeat').value)return null;const old=editingTask?byId(editingTask):null;return PlannetRepeat.validate({...((old?.deadline===($('#task-end-date').value||$('#task-date').value)&&old?.repeat?.unit===$('#task-repeat').value&&old?.repeat?.anchorDate)?{anchorDate:old.repeat.anchorDate}:{}),unit:$('#task-repeat').value,interval:Number($('#repeat-interval').value),mode:$('#repeat-mode').value,weekday:Number($('#repeat-weekday').value),paused:$('#repeat-paused').checked});}
+$('#task-repeat').onchange=()=>{
+ updateRepeatFields();
+ const deadline=scheduleInputs.endDate.value||scheduleInputs.date.value;
+ if($('#task-repeat').value==='week'&&deadline)$('#repeat-weekday').value=new Date(deadline+'T12:00:00Z').getUTCDay();
+};
+$('#repeat-mode').onchange=updateRepeatFields;
 async function completeTask(id,value,skip=false){let next;const ok=await commit(d=>next=PlannetRepeat.finish(d,id,value,today(),uid,skip));if(ok&&next)notify(`${skip?'Skipped':'Completed'}. Next occurrence: ${next.deadline}.`);return ok;}
 $('#repeat-skip').onclick=async()=>{if(editingTask&&await completeTask(editingTask,true,true))$('#task-dialog').close();};
 $('#repeat-next').onclick=()=>{const next=byId(editingTask)?.nextOccurrenceId;if(next&&byId(next)){ $('#task-dialog').close();openTask(next);}};
@@ -246,6 +318,7 @@ try{if(localStorage.getItem('plannet-calendar-mode')==='week')calendarMode='week
 const calendarDateLabel=(day,options)=>new Intl.DateTimeFormat(undefined,{timeZone:'UTC',...options}).format(new Date(day+'T12:00:00Z'));
 function calendarTime(task,day){
  if(!task.timeSlot)return 'Date only';
+ if(!task.timeSlot.start)return task.timeSlot.end&&task.deadline===day?'By '+formatClock(task.timeSlot.end):'Date only';
  if((task.timeSlot.startDate||task.deadline)<day)return 'Continues';
  const [h,m]=task.timeSlot.start.split(':');return `${Number(h)%12||12}:${m} ${Number(h)<12?'AM':'PM'}`;
 }
@@ -254,17 +327,17 @@ function renderCalendar(){
  const active=document.activeElement,focusDay=active?.dataset.calendarDay,focusTask=active?.dataset.calendarTask;
  const isWeek=calendarMode==='week',weekDays=PlannetCalendar.week(calendarDay);
  $('#calendar-month').textContent=isWeek?`${calendarDateLabel(weekDays[0],{month:'short',day:'numeric',year:'numeric'})} – ${calendarDateLabel(weekDays[6],{month:'short',day:'numeric',year:'numeric'})}`:calendarDateLabel(calendarMonth,{month:'long',year:'numeric'});
- $('#calendar-grid').hidden=isWeek;$('.calendar-weekdays').hidden=isWeek;$('#calendar-week').hidden=!isWeek;for(const mode of ['month','week'])$('#calendar-mode-'+mode).setAttribute('aria-pressed',String(calendarMode===mode));for(const [id,label] of [['calendar-prev','Previous'],['calendar-next','Next']])$('#'+id).setAttribute('aria-label',label+(isWeek?' week':' month'));
+ $('#calendar-drag-hint').hidden=isWeek;$('#calendar-grid').hidden=isWeek;$('.calendar-weekdays').hidden=isWeek;$('#calendar-week').hidden=!isWeek;for(const mode of ['month','week'])$('#calendar-mode-'+mode).setAttribute('aria-pressed',String(calendarMode===mode));for(const [id,label] of [['calendar-prev','Previous'],['calendar-next','Next']])$('#'+id).setAttribute('aria-label',label+(isWeek?' week':' month'));
  $('#calendar-tab-filter').innerHTML='<option value="">All tabs</option>'+options(activeTabs(),calendarTab);$('#calendar-tab-filter').value=calendarTab;
  const candidates=activeTasks().filter(t=>(!calendarTab||t.tabId===calendarTab)&&matches(t));
  const days=PlannetCalendar.grid(calendarMonth),buckets=PlannetCalendar.bucket(candidates,days);
  const inMonth=candidates.filter(t=>{const r=PlannetCalendar.range(t);return r&&r.start<PlannetCalendar.month(calendarMonth,1)&&r.end>=calendarMonth;});
  $('#result-count').textContent=`${inMonth.length} dated task${inMonth.length===1?'':'s'} this month`;
- $('#calendar-grid').innerHTML=days.map(day=>{const tasks=PlannetPin.sorted(buckets.get(day)),isToday=day===today();return `<button type="button" class="calendar-day ${day.slice(0,7)!==calendarMonth.slice(0,7)?'outside-month':''} ${isToday?'is-today':''} ${day===calendarDay?'selected':''}" data-calendar-day="${day}" aria-pressed="${day===calendarDay}" ${isToday?'aria-current="date"':''} aria-label="${esc(calendarDateLabel(day,{weekday:'long',month:'long',day:'numeric',year:'numeric'}))}, ${tasks.length} task${tasks.length===1?'':'s'}"><span class="calendar-day-number">${Number(day.slice(-2))}</span><span class="calendar-previews" aria-hidden="true">${tasks.slice(0,2).map(t=>`<span class="calendar-preview ${t.done?'is-complete':''}"><i style="background:${esc(data.tabs.find(tab=>tab.id===t.tabId)?.color||'#6751c5')}"></i><span>${esc(calendarTime(t,day))} · ${esc(t.title)}</span></span>`).join('')}${tasks.length>2?`<span class="calendar-more">+${tasks.length-2} more</span>`:''}</span>${tasks.length?`<span class="calendar-mobile-count" aria-hidden="true">${tasks.length}</span>`:''}</button>`;}).join('');
+ $('#calendar-grid').innerHTML=days.map(day=>{const tasks=PlannetPin.sorted(buckets.get(day)),isToday=day===today();return `<button type="button" class="calendar-day ${day.slice(0,7)!==calendarMonth.slice(0,7)?'outside-month':''} ${isToday?'is-today':''} ${day===calendarDay?'selected':''}" data-calendar-day="${day}" aria-pressed="${day===calendarDay}" ${isToday?'aria-current="date"':''} aria-label="${esc(calendarDateLabel(day,{weekday:'long',month:'long',day:'numeric',year:'numeric'}))}, ${tasks.length} task${tasks.length===1?'':'s'}"><span class="calendar-day-number">${Number(day.slice(-2))}</span><span class="calendar-previews" aria-hidden="true">${tasks.slice(0,2).map(t=>`<span data-calendar-drag="${esc(t.id)}" data-source-day="${day}" class="calendar-preview ${t.done?'is-complete':''}"><i style="background:${esc(data.tabs.find(tab=>tab.id===t.tabId)?.color||'#6751c5')}"></i><span>${esc(calendarTime(t,day))} · ${esc(t.title)}</span></span>`).join('')}${tasks.length>2?`<span class="calendar-more">+${tasks.length-2} more</span>`:''}</span>${tasks.length?`<span class="calendar-mobile-count" aria-hidden="true">${tasks.length}</span>`:''}</button>`;}).join('');
  if(isWeek){renderCalendarWeek(candidates);const count=candidates.filter(t=>{const r=PlannetCalendar.range(t);return r&&r.start<=weekDays[6]&&r.end>=weekDays[0];}).length;$('#result-count').textContent=`${count} dated task${count===1?'':'s'} this week`;}
  const tasks=candidates.filter(t=>PlannetCalendar.onDay(t,calendarDay)).sort((a,b)=>(isWeek?0:PlannetPin.compare(a,b))||PlannetCalendar.compare(a,b));
  $('#calendar-day-title').textContent=calendarDateLabel(calendarDay,{weekday:'long',month:'long',day:'numeric',year:'numeric'});
- $('#calendar-agenda').innerHTML=tasks.length?tasks.map(t=>{const tab=data.tabs.find(x=>x.id===t.tabId),category=data.categories.find(x=>x.id===t.categoryId);return `<article class="calendar-entry ${t.done?'is-complete':''}"><input type="checkbox" data-calendar-task="${esc(t.id)}" ${t.done?'checked':''} aria-label="Complete ${esc(t.title)}"><button type="button" data-calendar-edit="${esc(t.id)}"><span class="calendar-entry-title">${esc(t.title)}</span><span class="calendar-entry-meta"><i style="background:${esc(tab?.color||'#6751c5')}"></i>${esc(tab?.name)} · ${esc(category?.name)}${t.parentId?' · Subtask':''}</span><span class="calendar-entry-time">${t.timeSlot?esc(PlannetTimeSlot.label(t.timeSlot,t.deadline)):'Date only'}${t.repeat?' · '+esc(PlannetRepeat.label(t)):''}</span></button><div class="calendar-progress">${taskPinButton(t)}${taskProgressControl(t)}</div></article>`;}).join(''):'<p class="calendar-empty">No tasks for this day match your filters.</p>';
+ $('#calendar-agenda').innerHTML=tasks.length?tasks.map(t=>{const tab=data.tabs.find(x=>x.id===t.tabId),category=data.categories.find(x=>x.id===t.categoryId);return `<article class="calendar-entry ${t.done?'is-complete':''}"><input type="checkbox" data-calendar-task="${esc(t.id)}" ${t.done?'checked':''} aria-label="Complete ${esc(t.title)}"><button type="button" data-calendar-edit="${esc(t.id)}"><span class="agenda-move" aria-hidden="true" title="Drag to another day or time" data-calendar-drag="${esc(t.id)}" data-source-day="${calendarDay}">⠿</span><span class="calendar-entry-title">${esc(t.title)}</span><span class="calendar-entry-meta"><i style="background:${esc(tab?.color||'#6751c5')}"></i>${esc(tab?.name)} · ${esc(category?.name)}${t.parentId?' · Subtask':''}</span><span class="calendar-entry-time">${t.timeSlot?esc(PlannetTimeSlot.label(t.timeSlot,t.deadline)):'Date only'}${t.repeat?' · '+esc(PlannetRepeat.label(t)):''}</span></button><div class="calendar-progress">${taskPinButton(t)}${taskProgressControl(t)}</div></article>`;}).join(''):'<p class="calendar-empty">No tasks for this day match your filters.</p>';
  $('#calendar-note').textContent='Dates and times follow each task’s saved time zone. Tasks without dates and timed-tab estimates stay in their tabs. Repeating tasks appear as each occurrence is created.';
  if(focusDay)document.querySelector(`[data-calendar-day="${focusDay}"]`)?.focus({preventScroll:true});
  if(focusTask)[...document.querySelectorAll('[data-calendar-task]')].find(e=>e.dataset.calendarTask===focusTask)?.focus({preventScroll:true});
@@ -274,7 +347,7 @@ function renderCalendarWeek(candidates){
  const hourLabel=h=>`${h%12||12} ${h<12?'AM':'PM'}`;
  const timeLabel=m=>`${Math.floor(m/60)%12||12}:${String(m%60).padStart(2,'0')} ${m<720?'AM':'PM'}`;
  const events=new Map(days.map(day=>[day,PlannetCalendar.dayEvents(candidates,day)]));
- $('#calendar-week').innerHTML=`<div class="week-head"><span class="week-axis-heading">Time</span>${days.map(day=>`<button type="button" data-week-day="${day}" class="${day===calendarDay?'selected':''} ${day===today()?'is-today':''}" aria-pressed="${day===calendarDay}" aria-label="${esc(calendarDateLabel(day,{weekday:'long',month:'long',day:'numeric'}))}"><span>${esc(calendarDateLabel(day,{weekday:'short'}))}</span><strong>${Number(day.slice(-2))}</strong></button>`).join('')}</div><div class="week-allday"><span class="week-axis-heading">Date only</span>${days.map(day=>{const tasks=candidates.filter(t=>!t.timeSlot&&t.deadline===day).sort(PlannetCalendar.compare);return `<div class="week-all-day-cell ${day===calendarDay?'selected-day':''}">${tasks.map(t=>`<button type="button" class="week-date-task ${t.done?'is-complete':''}" data-week-edit="${esc(t.id)}" title="${esc(t.title)}">${esc(t.title)}</button>`).join('')||'<span class="week-none">—</span>'}</div>`;}).join('')}</div><div id="calendar-week-scroll" class="week-scroll"><div class="week-time-grid"><div class="week-axis">${Array.from({length:24},(_,h)=>`<span style="top:${h*48}px">${hourLabel(h)}</span>`).join('')}</div>${days.map(day=>`<div class="week-day ${day===calendarDay?'selected-day':''}" aria-label="${esc(calendarDateLabel(day,{weekday:'long',month:'long',day:'numeric'}))}">${Array.from({length:24},(_,h)=>`<button type="button" class="week-hour" style="top:${h*48}px" data-week-add="${day}" data-hour="${h}" aria-label="Add task ${day} at ${hourLabel(h)}"></button>`).join('')}${events.get(day).map(event=>{const t=event.task,zone=t.timeSlot.zone.split('/').pop().replaceAll('_',' ');return `<button type="button" class="week-event ${t.done?'is-complete':''}" data-week-edit="${esc(t.id)}" style="top:${event.start*.8}px;height:${(event.displayEnd-event.start)*.8}px;left:calc(${event.lane/event.lanes*100}% + 2px);width:calc(${100/event.lanes}% - 4px);--event-color:${esc(data.tabs.find(tab=>tab.id===t.tabId)?.color||'#6751c5')}" title="${esc(t.title+' · '+PlannetTimeSlot.label(t.timeSlot,t.deadline))}" aria-label="Edit ${esc(t.title)}, ${esc(PlannetTimeSlot.label(t.timeSlot,t.deadline))}"><strong>${esc(t.title)}</strong><span>${timeLabel(event.start)}${event.end===null?' · No end time':event.end===1440?' → midnight':' – '+timeLabel(event.end)}${t.timeSlot.zone!==selectedZone?' · '+esc(zone):''}</span></button>`;}).join('')}</div>`).join('')}</div></div><p class="week-hint">Click a task to edit, or an empty hour to add one. Start-only tasks use a short marker; it does not set a duration. On phones, choose a day above to see its timeline.</p>`;
+ $('#calendar-week').innerHTML=`<div class="week-head"><span class="week-axis-heading">Time</span>${days.map(day=>`<button type="button" data-week-day="${day}" class="${day===calendarDay?'selected':''} ${day===today()?'is-today':''}" aria-pressed="${day===calendarDay}" aria-label="${esc(calendarDateLabel(day,{weekday:'long',month:'long',day:'numeric'}))}"><span>${esc(calendarDateLabel(day,{weekday:'short'}))}</span><strong>${Number(day.slice(-2))}</strong></button>`).join('')}</div><div class="week-allday"><span class="week-axis-heading">Date only</span>${days.map(day=>{const tasks=candidates.filter(t=>PlannetCalendar.dateOnly(t,day)).sort(PlannetCalendar.compare);return `<div data-drop-date="${day}" class="week-all-day-cell ${day===calendarDay?'selected-day':''}">${tasks.map(t=>`<button type="button" data-calendar-drag="${esc(t.id)}" data-source-day="${day}" class="week-date-task ${t.done?'is-complete':''}" data-week-edit="${esc(t.id)}" title="${esc(t.title)}">${esc(t.title)}</button>`).join('')||'<span class="week-none">—</span>'}</div>`;}).join('')}</div><div id="calendar-week-scroll" class="week-scroll"><div class="week-time-grid"><div class="week-axis">${Array.from({length:24},(_,h)=>`<span style="top:${h*48}px">${hourLabel(h)}</span>`).join('')}</div>${days.map(day=>`<div data-drop-date="${day}" class="week-day ${day===calendarDay?'selected-day':''}" aria-label="${esc(calendarDateLabel(day,{weekday:'long',month:'long',day:'numeric'}))}">${Array.from({length:24},(_,h)=>`<button type="button" class="week-hour" style="top:${h*48}px" data-week-add="${day}" data-hour="${h}" aria-label="Add task ${day} at ${hourLabel(h)}"></button>`).join('')}${events.get(day).map(event=>{const t=event.task,zone=t.timeSlot.zone.split('/').pop().replaceAll('_',' ');return `<button type="button" data-calendar-drag="${esc(t.id)}" data-source-day="${day}" data-minute="${event.start}" class="week-event ${event.estimated?'estimate':''} ${t.done?'is-complete':''}" data-week-edit="${esc(t.id)}" style="top:${event.start*.8}px;height:${(event.displayEnd-event.start)*.8}px;left:calc(${event.lane/event.lanes*100}% + 2px);width:calc(${100/event.lanes}% - 4px);--event-color:${esc(data.tabs.find(tab=>tab.id===t.tabId)?.color||'#6751c5')}" title="${esc(t.title+' · '+PlannetTimeSlot.label(t.timeSlot,t.deadline))}" aria-label="Edit ${esc(t.title)}, ${esc(PlannetTimeSlot.label(t.timeSlot,t.deadline))}"><strong>${esc(t.title)}</strong><span>${event.deadlineOnly?'Due by ':''}${timeLabel(event.start)}${event.end===null?(event.deadlineOnly?'':' · No end time'):event.end===1440?' → midnight':' – '+timeLabel(event.end)}${event.estimated?' est.':''}${t.timeSlot.zone!==selectedZone?' · '+esc(zone):''}</span>${event.canResize?'<i class="week-resize" aria-hidden="true" title="Drag to change end time"></i>':''}</button>`;}).join('')}</div>`).join('')}</div></div><p class="week-hint">Drag a task to a time or weekday. Drag its bottom edge to set the end. Times snap to 15 minutes. Tap a task to edit or an empty hour to add one.</p>`;
  const scroll=$('#calendar-week-scroll');$('#calendar-week').style.setProperty('--week-gutter',`${Math.max(0,scroll.offsetWidth-scroll.clientWidth-2)}px`);
  if(oldScroll!==undefined)scroll.scrollTop=oldScroll;
  else {const selected=events.get(calendarDay);scroll.scrollTop=Math.max(0,((selected[0]?.start??480)-60)*.8);}
@@ -282,12 +355,12 @@ function renderCalendarWeek(candidates){
 $('#calendar-week').onclick=e=>{
  const edit=e.target.closest('[data-week-edit]');if(edit)return openTask(edit.dataset.weekEdit);
  const day=e.target.closest('[data-week-day]');if(day)return selectCalendarDay(day.dataset.weekDay);
- const slot=e.target.closest('[data-week-add]');if(slot){selectCalendarDay(slot.dataset.weekAdd);addCalendarTask();if($('#task-dialog').open){$('#task-start-time').value=calendarDay+'T'+String(slot.dataset.hour).padStart(2,'0')+':00';updateTimeFields();}}
+ const slot=e.target.closest('[data-week-add]');if(slot){selectCalendarDay(slot.dataset.weekAdd);addCalendarTask();if($('#task-dialog').open){$('#task-start-time').value=String(slot.dataset.hour).padStart(2,'0')+':00';updateTimeFields();}}
 };
 for(const mode of ['month','week'])$('#calendar-mode-'+mode).onclick=()=>{calendarMode=mode;try{localStorage.setItem('plannet-calendar-mode',mode);}catch{}render();};
 
 function selectCalendarDay(day){calendarDay=day;calendarMonth=PlannetCalendar.month(day);render();}
-function addCalendarTask(){openTask();if(!$('#task-dialog').open)return;$('#task-date').value=calendarDay;$('#task-start-time').value='';$('#task-end-time').value='';$('#task-use-times').checked=false;updateTimeFields();}
+function addCalendarTask(){openTask();if(!$('#task-dialog').open)return;$('#task-date').value=calendarDay;$('#task-start-time').value='';$('#task-end-time').value='';updateTimeFields();}
 $('#calendar-prev').onclick=()=>selectCalendarDay(calendarMode==='week'?PlannetCalendar.shift(calendarDay,-7):PlannetCalendar.month(calendarMonth,-1));
 $('#calendar-next').onclick=()=>selectCalendarDay(calendarMode==='week'?PlannetCalendar.shift(calendarDay,7):PlannetCalendar.month(calendarMonth,1));
 $('#calendar-today').onclick=()=>selectCalendarDay(today());
@@ -297,6 +370,42 @@ $('#calendar-grid').onclick=e=>{const b=e.target.closest('[data-calendar-day]');
 $('#calendar-grid').onkeydown=e=>{const b=e.target.closest('[data-calendar-day]'),delta={ArrowLeft:-1,ArrowRight:1,ArrowUp:-7,ArrowDown:7}[e.key];if(!b||!delta)return;e.preventDefault();selectCalendarDay(PlannetCalendar.shift(b.dataset.calendarDay,delta));document.querySelector(`[data-calendar-day="${calendarDay}"]`)?.focus();};
 $('#calendar-agenda').onclick=async e=>{const edit=e.target.closest('[data-calendar-edit]');if(edit)return openTask(edit.dataset.calendarEdit);const check=e.target.closest('[data-calendar-task]');if(check){const ok=await completeTask(check.dataset.calendarTask,check.checked);if(!ok)render();}};
 
+
+function describeSchedule(task){
+ const s=task.timeSlot;
+ const finish=PlannetCalendar.estimate(task);
+ const label=finish?PlannetTimeSlot.label({...s,end:finish.time},finish.day)+' (estimated)':s?PlannetTimeSlot.label(s,task.deadline):calendarDateLabel(task.deadline,{month:'short',day:'numeric',year:'numeric'})+' · Date only';
+ return label+(task.hours!=null?' · '+durationLabel(Math.round(task.hours*60)):'');
+}
+function confirmScheduleChange(task,next,day,resize){
+ const dialog=$('#reschedule-dialog');
+ $('#reschedule-title').textContent=resize?'Change finish time?':'Move task?';
+ $('#reschedule-save').textContent=resize?'Confirm change':'Confirm move';
+ $('#reschedule-name').textContent=task.title;
+ $('#reschedule-before').textContent=describeSchedule(task);
+ $('#reschedule-after').textContent=describeSchedule(next);
+ $('#reschedule-repeat').hidden=!task.repeat;
+ $('#reschedule-repeat').textContent=task.nextOccurrenceId?'Only this occurrence will change.':'Future occurrences will follow the updated schedule. '+PlannetRepeat.label(next);
+ dialog.returnValue='';
+ dialog.onclose=async()=>{
+  if(dialog.returnValue!=='confirm')return;
+  if(byId(task.id)!==task)return notify('The task changed. Please review it again.');
+  const ok=await commit(d=>{
+   const target=d.tasks.find(t=>t.id===task.id);
+   Object.assign(target,{deadline:next.deadline,timeSlot:next.timeSlot,hours:next.hours});
+   if(next.repeat)target.repeat=next.repeat;
+  });
+  if(ok){
+   selectCalendarDay(PlannetCalendar.onDay(next,day)?day:PlannetCalendar.range(next).start);
+   notify('Schedule updated.');
+  }
+ };
+ dialog.showModal();
+}
+const calendarGestures=PlannetCalendarGestures({
+ root:$('#calendar-view'),getTask:byId,getZone:()=>selectedZone,canStart:()=>!saving,
+ describe:describeSchedule,confirmChange:confirmScheduleChange
+});
 
 function renderArchives(){
  const tabs=data.tabs.filter(t=>t.archived===true);

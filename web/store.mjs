@@ -17,7 +17,15 @@ export function validatePlanner(data){
   if(t.pinned!==undefined&&typeof t.pinned!=='boolean')throw Error('Invalid task pin.');
   if(!tabs.has(t.tabId)||!cats.has(t.categoryId)||data.categories.find(c=>c.id===t.categoryId).tabId!==t.tabId||typeof t.title!=='string'||!t.title.trim()||typeof t.notes!=='string'||typeof t.done!=='boolean'||!['Not started','In progress','Waiting','On hold'].includes(t.progress)||!(t.hours===null||(typeof t.hours==='number'&&Number.isFinite(t.hours)&&t.hours>=0&&t.hours<=100000)))throw Error('Invalid task.');
   if(typeof t.deadline!=='string'||(t.deadline&&(!/^\d{4}-\d{2}-\d{2}$/.test(t.deadline)||Number.isNaN(Date.parse(t.deadline)))))throw Error('Invalid deadline.');
-  const slot=t.timeSlot;if(slot!=null&&(!slot||!t.deadline||!/^([01]\d|2[0-3]):[0-5]\d$/.test(slot.start)||(slot.end!=null&&slot.end!==''?(!/^([01]\d|2[0-3]):[0-5]\d$/.test(slot.end)||`${t.deadline}T${slot.end}`<=`${slot.startDate||t.deadline}T${slot.start}`):(slot.startDate||t.deadline)!==t.deadline)||(slot.startDate!=null&&(!/^\d{4}-\d{2}-\d{2}$/.test(slot.startDate)||!Number.isFinite(Date.parse(slot.startDate))))||typeof slot.zone!=='string'||!slot.zone||slot.zone.length>100))throw Error('Invalid task time range.');
+  const slot=t.timeSlot;
+  if(slot!=null){
+   const first=slot.startDate??t.deadline,end=slot.end??'';
+   const optionalTime=v=>typeof v==='string'&&(v===''||/^([01]\d|2[0-3]):[0-5]\d$/.test(v));
+   if(!t.deadline||!optionalTime(slot.start)||!optionalTime(end)||typeof first!=='string'||
+      !/^\d{4}-\d{2}-\d{2}$/.test(first)||!Number.isFinite(Date.parse(first))||new Date(first).toISOString().slice(0,10)!==first||
+      first>t.deadline||(first===t.deadline&&((!slot.start&&!end)||(slot.start&&end&&end<=slot.start)))||
+      typeof slot.zone!=='string'||!slot.zone||slot.zone.length>100)throw Error('Invalid task time range.');
+  }
   const r=t.repeat;if(r!=null&&(!r||!['day','week','month','year'].includes(r.unit)||!['fixed','after'].includes(r.mode)||!Number.isInteger(r.interval)||r.interval<1||r.interval>365||!Number.isInteger(r.weekday)||r.weekday<0||r.weekday>6||typeof r.paused!=='boolean'||!t.deadline))throw Error('Invalid repeat settings.');
   let parent=t.parentId;const visited=new Set([t.id]);while(parent){const p=taskMap.get(parent);if(!p||visited.has(parent)||visited.size>50||p.tabId!==t.tabId||p.categoryId!==t.categoryId)throw Error('Invalid subtask relationship.');visited.add(parent);parent=p.parentId;}
  }

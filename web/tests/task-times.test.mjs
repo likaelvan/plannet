@@ -25,6 +25,11 @@ test('start-only tasks have no duration or automatic overdue state and repeat no
  const slot={startDate:'2026-12-01',start:'14:00',end:'',zone:'Asia/Manila'},task={id:'a',deadline:'2026-12-01',timeSlot:slot,done:false,repeat:{unit:'day',mode:'fixed',interval:1,paused:false,weekday:1}};
  S.validate(slot,task.deadline);assert.equal(S.minutes(slot,task.deadline),null);
  assert.equal(S.kind(task,new Date('2026-12-01T08:00:00Z')),'today');assert.equal(S.kind(task,new Date('2026-12-02T08:00:00Z')),'started');assert.match(S.label(slot,task.deadline),/No end time/);
- assert.throws(()=>S.validate({...slot,start:''},task.deadline));assert.throws(()=>S.validate(slot,'2026-12-02'));
+ assert.throws(()=>S.validate({...slot,start:''},task.deadline));
+ assert.throws(()=>S.validate(slot,'2026-11-30'));
+ const datedEnd={...task,deadline:'2026-12-02'};
+ S.validate(slot,datedEnd.deadline);
+ assert.equal(S.kind(datedEnd,new Date('2026-12-02T15:59Z')),'today');
+ assert.equal(S.kind(datedEnd,new Date('2026-12-02T16:00Z')),'overdue');
  const next=PlannetRepeat.finish({tasks:[task]},'a',true,'2026-12-01',()=> 'b');assert.equal(next.deadline,'2026-12-02');assert.equal(next.timeSlot.startDate,'2026-12-02');assert.equal(next.timeSlot.end,'');
 });
